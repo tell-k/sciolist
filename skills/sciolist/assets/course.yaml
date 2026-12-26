@@ -1,0 +1,50 @@
+# 教材の設定。ここと src/chNN.yaml(章の原稿)が正本で、ほかはスクリプトが作り直す
+title: ""            # 教材の題名。資料の名前をそのまま使うことが多い
+label: ""            # 動画の左上などに出す短い名前(12 字くらいまで)
+key: "{{KEY}}"       # 感想と視聴の記録を、ブラウザの中でほかの教材と分ける名前。作ったあとは変えない(記録が見えなくなる)
+
+# 誰が見るか。原稿の言葉づかいと、省いてよい前提を決める
+audience: ""
+
+# 読み手の仕事への置き換え。資料と読み手によって違うので、必ずユーザーに尋ねて決める
+apply:
+  mode: ask          # ask = まだ尋ねていない / on = 置き換えのスライドを入れる / off = 入れない
+  label: ""          # on のとき、スライドの左上に出す札。例: Web開発に置き換えると、店舗の運営で考えると
+  context: ""        # on のとき、置き換え先の説明(仕事の内容、よく使う道具、出してはいけない話題)。原稿を書く人が読む
+
+# ユーザーが了承した日。4 つそろうまで、音声合成と動画のビルドには進めない
+approved:
+  apply:             # 上の apply の内容
+  outline:           # 下の chapters
+  design:            # 見本: sciolist.py preview
+  page:              # 下書き: sciolist.py page --draft
+
+# 資料。名前(下の main)は自由。複数並べてよい
+sources:
+  main:
+    type: pdf        # pdf / web
+    path: ""         # pdf: このフォルダからの相対パス
+    url: ""          # web: ページの URL。pdf: 公開されている場所(あれば)
+    title: ""
+    cite: ""         # 図に添える出典。例: 出典: 〇〇「△△」
+    terms: ""        # 利用条件の要点と、確かめた場所(転載してよいか、出典の書き方、加工したときの書き方)
+    embed_text: true # 本文を視聴ページに入れて検索できるようにするか
+
+# 章立て。並び順がそのまま動画の順になる。1 つが動画 1 本
+#   n: 番号(0〜99。記録と結び付くので、あとから変えない)   kind: chapter / overview / column / howto / next
+#   source: 資料の範囲。from と to は、pdf ならページ、web なら見出しの番号(sciolist.py ingest が表示する)
+#           heading / until: 1 ページに 2 つの章があるときの、始まりと終わりの見出し(行の頭の文字)
+chapter_label: 第{n}章
+chapters: []
+# - {n: 0, kind: overview, title: この資料の地図, gist: 全体の構成と読み方, source: {id: main, from: 1, to: 6}}
+# - {n: 1, title: 〇〇とは何か, part: 第1部 基礎, gist: 1〜2 文の要約, source: {id: main, from: 7, to: 12, heading: 第1章}}
+
+# スライドのデザイン。sciolist.py preview で見本を作って決める。書き方は references/design.md
+design:
+  accent: "#2457a6"
+  font: bizud        # bizud / noto / zenmaru
+
+# 視聴ページの構成。sciolist.py page --draft で下書きを見て決める。書き方は references/page.md
+page: {}
+
+quiz_sound: true     # クイズのカウントダウンに音を付ける
