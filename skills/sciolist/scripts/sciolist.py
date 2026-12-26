@@ -9,12 +9,15 @@ usage: uv run sciolist.py <command> <教材のフォルダ> [options]
 
   init     教材のフォルダに course.yaml と digesta.md を作る
   status   何がそろっていて、何が足りないかを出す
+  ingest   資料(course.yaml の sources)を取り込み、見出しの一覧を出す      [名前 …]
+  shot     資料の 1 ページ(Web は 1 見出し)を画像にする                    名前 番号
 """
 import argparse, secrets, sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from sciolib.common import ASSETS, GATES, Course, digesta_dir, frontmatter  # noqa: E402
+from sciolib import ingest  # noqa: E402
+from sciolib.common import ASSETS, GATES, Course, die, digesta_dir, frontmatter  # noqa: E402
 
 
 def cmd_init(a):
@@ -46,6 +49,29 @@ def cmd_status(a):
         print(f"  ch{d['n']:02d} {d['label']} {d['title']}: {state}")
 
 
+def cmd_ingest(a):
+    c = Course(a.course)
+    for s in a.names or c.sources:
+        if s not in c.sources:
+            die(f"course.yaml の sources にない名前: {s}")
+        ingest.outline(*ingest.ingest(c, s))
+
+
+def cmd_shot(a):
+    c = Course(a.course)
+    if a.name not in c.sources:
+        die(f"course.yaml の sources にない名前: {a.name}")
+    if c.sources[a.name].get("type") == "web":
+        f = ingest.folder(c, a.name) / f"shot_{a.unit}.png"
+        if not f.exists():
+            die(f"{f} がない")
+    else:
+        f = c.work / "shots" / f"{a.name}_{a.unit:03d}.png"
+        f.parent.mkdir(parents=True, exist_ok=True)
+        ingest.pdf_image(c, c.sources[a.name], a.unit, 130).save(f)
+    print(f)
+
+
 def main():
     p = argparse.ArgumentParser(usage=__doc__, add_help=False)
     p.add_argument("-h", "--help", action="help")
@@ -59,6 +85,10 @@ def main():
 
     add("init", cmd_init)
     add("status", cmd_status)
+    add("ingest", cmd_ingest).add_argument("names", nargs="*")
+    s = add("shot", cmd_shot)
+    s.add_argument("name")
+    s.add_argument("unit", type=int)
     a = p.parse_args()
     a.fn(a)
 
