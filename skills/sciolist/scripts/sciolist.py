@@ -11,12 +11,13 @@ usage: uv run sciolist.py <command> <教材のフォルダ> [options]
   status   何がそろっていて、何が足りないかを出す
   ingest   資料(course.yaml の sources)を取り込み、見出しの一覧を出す      [名前 …]
   shot     資料の 1 ページ(Web は 1 見出し)を画像にする                    名前 番号
+  check    原稿(src/chNN.yaml)の検査と、尺の見積もり                      [番号 …]
 """
 import argparse, secrets, sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from sciolib import ingest  # noqa: E402
+from sciolib import ingest, text  # noqa: E402
 from sciolib.common import ASSETS, GATES, Course, die, digesta_dir, frontmatter  # noqa: E402
 
 
@@ -72,6 +73,21 @@ def cmd_shot(a):
     print(f)
 
 
+def cmd_check(a):
+    c = Course(a.course)
+    bad, total = 0, 0
+    for d in c.written(a.nums):
+        errs, warns, chars, sec, _ = text.check(c, d)
+        print(f"ch{d['n']:02d} {d['label']} {d['title']}: " + (f"原稿 {chars} 字、見積もり {int(sec // 60)}分{int(sec % 60):02d}秒" if not errs else f"誤り {len(errs)} 件"))
+        for x in errs:
+            print("  誤り:", x)
+        for x in warns:
+            print("  注意:", x)
+        bad, total = bad + len(errs), total + sec
+    print(f"合計 {int(total // 60)}分{int(total % 60):02d}秒")
+    return bad == 0
+
+
 def main():
     p = argparse.ArgumentParser(usage=__doc__, add_help=False)
     p.add_argument("-h", "--help", action="help")
@@ -89,8 +105,10 @@ def main():
     s = add("shot", cmd_shot)
     s.add_argument("name")
     s.add_argument("unit", type=int)
+    add("check", cmd_check).add_argument("nums", nargs="*")
     a = p.parse_args()
-    a.fn(a)
+    if a.fn(a) is False:
+        sys.exit(1)
 
 
 if __name__ == "__main__":
