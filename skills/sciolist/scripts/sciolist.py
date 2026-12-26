@@ -12,13 +12,14 @@ usage: uv run sciolist.py <command> <教材のフォルダ> [options]
   ingest   資料(course.yaml の sources)を取り込み、見出しの一覧を出す      [名前 …]
   shot     資料の 1 ページ(Web は 1 見出し)を画像にする                    名前 番号
   preview  スライドのデザインの見本を 1 枚に並べる(音声は作らない)        [--name 名前] [--set accent=#a8326f …]
+  page     視聴と感想のページを作る                                        [--draft] [--share]
   check    原稿(src/chNN.yaml)の検査と、尺の見積もり                      [番号 …]
 """
 import argparse, secrets, sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from sciolib import design, ingest, text  # noqa: E402
+from sciolib import design, ingest, page, text  # noqa: E402
 from sciolib.common import ASSETS, GATES, Course, die, digesta_dir, frontmatter  # noqa: E402
 
 
@@ -98,6 +99,10 @@ def cmd_preview(a):
     print(design.preview(c, a.name, over))
 
 
+def cmd_page(a):
+    page.make(Course(a.course), a.draft, a.share)
+
+
 def main():
     p = argparse.ArgumentParser(usage=__doc__, add_help=False)
     p.add_argument("-h", "--help", action="help")
@@ -118,6 +123,9 @@ def main():
     s = add("preview", cmd_preview)
     s.add_argument("--name", default="design", help="見本の名前。案を比べるときに分ける")
     s.add_argument("--set", action="append", metavar="項目=値", help="course.yaml の design を書き換えずに、この見本だけ変える")
+    s = add("page", cmd_page)
+    s.add_argument("--draft", action="store_true", help="動画がまだない章も並べて、構成を確かめる")
+    s.add_argument("--share", action="store_true", help="原典の本文を抜き、原典へのリンクを公開されている URL にした版を作る")
     add("check", cmd_check).add_argument("nums", nargs="*")
     a = p.parse_args()
     if a.fn(a) is False:
