@@ -261,11 +261,11 @@ def put(path, text):
         path.write_text(text, encoding="utf-8")
 
 
-def write(c, raw, style=None, js=("pict.js",)):
+def write(c, raw, style=None, js=("pict.js",), root=None):
     """chNN/ に digesta 用のテキストと画像を置く。style は digesta に渡すスタイルの設定、js はそのスタイルの部品のファイル名"""
     d, media = prepare(c, raw), {}
     ep, cuts, narr = build(c, d, media)
-    root = c.ch(d)
+    root = root or c.ch(d)
     dg, tag = root / "digest", f"src/ch{d['n']:02d}.yaml"
     md = dg / "media"
     md.mkdir(parents=True, exist_ok=True)

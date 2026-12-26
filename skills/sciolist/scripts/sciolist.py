@@ -11,13 +11,14 @@ usage: uv run sciolist.py <command> <教材のフォルダ> [options]
   status   何がそろっていて、何が足りないかを出す
   ingest   資料(course.yaml の sources)を取り込み、見出しの一覧を出す      [名前 …]
   shot     資料の 1 ページ(Web は 1 見出し)を画像にする                    名前 番号
+  preview  スライドのデザインの見本を 1 枚に並べる(音声は作らない)        [--name 名前] [--set accent=#a8326f …]
   check    原稿(src/chNN.yaml)の検査と、尺の見積もり                      [番号 …]
 """
 import argparse, secrets, sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from sciolib import ingest, text  # noqa: E402
+from sciolib import design, ingest, text  # noqa: E402
 from sciolib.common import ASSETS, GATES, Course, die, digesta_dir, frontmatter  # noqa: E402
 
 
@@ -88,6 +89,15 @@ def cmd_check(a):
     return bad == 0
 
 
+def cmd_preview(a):
+    c = Course(a.course)
+    over = {}
+    for x in a.set or []:
+        k, _, v = x.partition("=")
+        over[k] = int(v) if v.isdigit() else v
+    print(design.preview(c, a.name, over))
+
+
 def main():
     p = argparse.ArgumentParser(usage=__doc__, add_help=False)
     p.add_argument("-h", "--help", action="help")
@@ -105,6 +115,9 @@ def main():
     s = add("shot", cmd_shot)
     s.add_argument("name")
     s.add_argument("unit", type=int)
+    s = add("preview", cmd_preview)
+    s.add_argument("--name", default="design", help="見本の名前。案を比べるときに分ける")
+    s.add_argument("--set", action="append", metavar="項目=値", help="course.yaml の design を書き換えずに、この見本だけ変える")
     add("check", cmd_check).add_argument("nums", nargs="*")
     a = p.parse_args()
     if a.fn(a) is False:
