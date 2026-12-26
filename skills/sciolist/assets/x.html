@@ -1,0 +1,122 @@
+<!doctype html>
+<!-- 図解スライドの共通の雛形(1344x756)。sciolist が chNN/digest/slides/x.html にコピーする。
+     cuts.yaml の slides の 1 枚(kind: html, html: slides/x.html)から layout とデータを読んで描く。
+     layout: flow(手順・変換の流れ)/ table(比較表)/ quiz(問題)/ countdown(問題に 3, 2, 1 を重ねる)/ answer(正解と解説) -->
+<html lang="ja"><meta charset="utf-8">
+<link rel="stylesheet" href="../lib/fonts.css">
+<style>
+  :root { --ink:#1b2340; --tint:color-mix(in srgb, var(--c) 14%, #fff); --mk:color-mix(in srgb, var(--c) 22%, #fff); --mu:color-mix(in srgb, var(--ink) 70%, #fff); --ln:color-mix(in srgb, var(--ink) 16%, #fff); }
+  * { box-sizing:border-box; } html,body { margin:0; }
+  body { width:1344px; height:756px; overflow:hidden; background:var(--paper); color:var(--ink); font-family:var(--font), sans-serif; }
+  #s { position:absolute; inset:0; padding:56px 72px 48px 92px; display:flex; flex-direction:column; }
+  #s::before { content:""; position:absolute; left:0; top:0; bottom:0; width:20px; background:var(--c); }
+  .label { align-self:flex-start; font-size:26px; font-weight:700; color:#fff; background:var(--c); padding:6px 18px; border-radius:6px; margin-bottom:20px; }
+  h1 { font-size:52px; line-height:1.3; margin:0 0 30px; font-weight:700; }
+  mark { background:none; color:var(--c); }
+  .note { margin-top:auto; padding-top:18px; font-size:26px; color:var(--mu); }
+  /* flow */
+  .flow { display:flex; align-items:stretch; gap:0; flex:1; min-height:0; max-height:400px; }
+  .step { flex:1; background:#fff; border:3px solid var(--c); border-radius:6px; padding:22px 20px; display:flex; flex-direction:column; gap:12px; min-width:0; }
+  .step b { font-size:34px; line-height:1.3; color:var(--c); }
+  .step span { font-size:27px; line-height:1.45; }
+  .arrow { flex:0 0 46px; display:flex; align-items:center; justify-content:center; }
+  .arrow::before { content:""; border-left:22px solid var(--c); border-top:18px solid transparent; border-bottom:18px solid transparent; }
+  .flow.v { flex-direction:column; max-height:none; }
+  .flow.v .step { flex-direction:row; align-items:center; gap:24px; padding:14px 24px; flex:0 0 auto; }
+  .flow.v .step b { flex:0 0 300px; font-size:32px; }
+  .flow.v .arrow { flex:0 0 26px; }
+  .flow.v .arrow::before { border-top:16px solid var(--c); border-left:16px solid transparent; border-right:16px solid transparent; border-bottom:0; }
+  /* table */
+  table { border-collapse:separate; border-spacing:0; width:100%; font-size:29px; line-height:1.4; background:#fff; border-radius:4px; overflow:hidden; border:2px solid var(--ln); }
+  th, td { padding:14px 20px; text-align:left; vertical-align:top; border-bottom:2px solid var(--ln); }
+  tr:last-child td { border-bottom:0; }
+  thead th { background:var(--tint); color:var(--ink); font-weight:700; }
+  tbody td:first-child { font-weight:700; color:var(--c); white-space:nowrap; background:color-mix(in srgb, var(--c) 4%, #fff); }
+  /* text(図を重ねる箇条書き。lib/slide.html と同じ体裁) */
+  .tx h1 { font-size:56px; padding-bottom:20px; border-bottom:3px solid var(--c); margin-bottom:36px; }
+  .tx h1 mark { background:linear-gradient(transparent 60%, var(--mk) 60%); color:inherit; }
+  ul { margin:0; padding:0; display:flex; flex-direction:column; gap:20px; }
+  li { list-style:none; font-size:36px; line-height:1.4; padding:0 0 18px 44px; position:relative; border-bottom:2px dashed var(--ln); }
+  li:last-child { border-bottom:none; }
+  li::before { content:""; position:absolute; left:6px; top:17px; width:14px; height:14px; border-radius:2px; background:var(--c); }
+  /* figs: 資料の図。スライドの長さに対する割合(from〜to)のあいだ、上に重ねて出す */
+  .fig { position:absolute; inset:0; background:#fff; padding:26px 36px 18px; display:flex; flex-direction:column; }
+  .fig h2 { margin:0 0 14px; font-size:34px; line-height:1.3; font-weight:700; color:var(--c); }
+  .fig .im { flex:1; min-height:0; background:center / contain no-repeat; }
+  .fig p { margin:10px 0 0; font-size:22px; color:var(--mu); text-align:right; }
+  .fig.i { animation:fi .5s ease-out both; animation-delay:var(--a); }
+  .fig.o { animation:fo .5s ease-in both; animation-delay:var(--b); }
+  .fig.i.o { animation:fi .5s ease-out both, fo .5s ease-in forwards; animation-delay:var(--a), var(--b); }
+  @keyframes fi { from { opacity:0; } to { opacity:1; } }
+  @keyframes fo { from { opacity:1; } to { opacity:0; } }
+  /* quiz */
+  .q { font-size:42px; line-height:1.4; font-weight:700; margin:0 0 26px; }
+  .choices { display:flex; flex-direction:column; gap:16px; }
+  .choice { display:flex; align-items:center; gap:20px; background:#fff; border:3px solid var(--ln); border-radius:6px; padding:14px 22px; font-size:32px; line-height:1.35; }
+  .choice i { flex:0 0 52px; height:52px; border-radius:50%; background:var(--ln); color:var(--mu); font-style:normal; font-weight:700; font-size:30px; display:flex; align-items:center; justify-content:center; }
+  .choice.ok { border-color:var(--c); background:color-mix(in srgb, var(--c) 10%, #fff); }
+  .choice.ok i { background:var(--c); color:#fff; }
+  .choice.ng { opacity:.45; }
+  .why { margin-top:22px; font-size:29px; line-height:1.45; padding:16px 22px; border-left:8px solid var(--c); background:#fff; border-radius:0 4px 4px 0; }
+  .why b { color:var(--c); margin-right:12px; }
+  /* countdown: 問題の上に 3, 2, 1 を順に出す。最後のコマは「1」で止まる */
+  .cd { position:absolute; inset:0; background:rgba(255,255,255,.72); display:flex; align-items:center; justify-content:center; }
+  .cd span { position:absolute; width:300px; height:300px; border-radius:50%; background:var(--c); color:#fff; font-size:200px; font-weight:700;
+             display:flex; align-items:center; justify-content:center; opacity:0; animation:tick var(--t) ease-out both; }
+  .cd span:last-child { animation-name:tick-last; }
+  @keyframes tick { 0% { opacity:0; transform:scale(1.5); } 18% { opacity:1; transform:scale(1); } 82% { opacity:1; transform:scale(1); } 100% { opacity:0; transform:scale(.9); } }
+  @keyframes tick-last { 0% { opacity:0; transform:scale(1.5); } 18%, 100% { opacity:1; transform:scale(1); } }
+</style>
+<div id="s"></div>
+{{JS}}<script src="../lib/episode.js"></script>
+<script>
+  const q = Object.fromEntries(new URLSearchParams(location.hash.slice(1)));
+  const ch = EP.chapters[(+q.ch || 1) - 1], tp = ch.topics[+q.topic || 0], sl = (tp.slides ? tp.slides[+q.s || 0] : tp.slide) || {};
+  const root = document.documentElement.style;
+  root.setProperty("--c", (PAL[ch.color] || PAL.blue).hex);
+  root.setProperty("--paper", EP.slide_paper || "#ffffff");
+  const T = window.THEME || {};  // sciolist のスタイルの色(pict.js)。digesta に同梱のスタイルでは、章の色から決める
+  root.setProperty("--font", `"${T.font || EP.slide_font}"`);
+  root.setProperty("--ink", T.ink || INK);
+  if (T.tint) root.setProperty("--tint", T.tint);
+  if (T.mark) root.setProperty("--mk", T.mark);
+  const label = sl.label ? `<div class="label">${sl.label}</div>` : "";
+  const h1 = sl.heading ? `<h1>${sl.heading}</h1>` : "";
+  const note = sl.note ? `<div class="note">${sl.note}</div>` : "";
+  const AZ = "ABCDEF";
+  let html = "";
+  if (sl.layout === "flow") {
+    const v = sl.dir === "v";
+    html = label + h1 + `<div class="flow${v ? " v" : ""}">` + (sl.steps || []).map((x) => `<div class="step"><b>${x.t}</b><span>${x.d || ""}</span></div>`).join('<div class="arrow"></div>') + "</div>" + note;
+  } else if (sl.layout === "table") {
+    html = label + h1 + "<table>" + (sl.cols ? `<thead><tr>${sl.cols.map((c) => `<th>${c}</th>`).join("")}</tr></thead>` : "") +
+      "<tbody>" + (sl.rows || []).map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("") + "</tbody></table>" + note;
+  } else if (sl.layout === "quiz" || sl.layout === "answer" || sl.layout === "countdown") {
+    const ans = sl.layout === "answer";
+    html = `<div class="label">${sl.label || "クイズ"}</div><div class="q">${sl.q}</div><div class="choices">` +
+      (sl.choices || []).map((c, i) => `<div class="choice${ans ? (i + 1 === +sl.answer ? " ok" : " ng") : ""}"><i>${AZ[i]}</i><span>${c}</span></div>`).join("") + "</div>" +
+      (ans && sl.why ? `<div class="why"><b>解説</b>${sl.why}</div>` : "");
+    if (sl.layout === "countdown") {
+      // スライドの長さ(#nd、秒)を 3 つに分けて、3 → 2 → 1 と出す
+      const t = Math.max(+q.nd || 4.7, 3) / 3;
+      html += `<div class="cd" style="--t:${t}s">` + [3, 2, 1].map((x, i) => `<span style="animation-delay:${i * t}s">${x}</span>`).join("") + "</div>";
+    }
+  }
+  if (sl.layout === "text") html = label + h1 + `<ul>${(sl.points || []).map((p) => `<li>${p}</li>`).join("")}</ul>` + note;
+  const s = document.getElementById("s");
+  s.innerHTML = html;
+  if (sl.layout === "text") s.classList.add("tx");
+  // 入りきらないときは中身を縮める
+  for (let k = 1; k > 0.6 && s.scrollHeight > s.clientHeight + 1; k -= 0.04) s.querySelectorAll("h1,.flow,table,.q,.choices,.why,.note,.label").forEach((el) => (el.style.zoom = k));
+  const nd = +q.nd || 20;
+  for (const f of sl.figs || []) {
+    const el = document.createElement("div"), from = f.from || 0, to = f.to ?? 1;
+    el.className = "fig" + (from > 0 ? " i" : "") + (to < 1 ? " o" : "");
+    el.style.cssText = `--a:${from * nd}s;--b:${to * nd}s`;
+    el.innerHTML = (f.title ? `<h2>${f.title}</h2>` : "") + `<div class="im" style="background-image:url(../media/${f.image})"></div>` + `<p>${f.source}</p>`;
+    document.body.append(el);
+  }
+  const imgs = (sl.figs || []).filter((f) => f.image).map((f) => { const im = new Image(); im.src = "../media/" + f.image; return im.decode(); });
+  window.PREPARE = () => Promise.all(imgs);
+</script>
+</html>
