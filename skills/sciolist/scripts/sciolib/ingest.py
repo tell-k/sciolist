@@ -8,13 +8,14 @@ PDF と Web ページのほかの種類は、どちらかの形にしてから�
 import json, os, re, shutil, statistics, subprocess, sys, tempfile, unicodedata
 from concurrent.futures import ProcessPoolExecutor
 
+from . import textdoc
 from .common import die
 
 CAPTION = re.compile(r"^(?:図表?|Figure|Fig\.?)\s*(\d+(?:[.\-–]\d+)*)\s*[:.：．]?\s*(.*)$", re.I)
 ITEM_HEAD = re.compile(r"^(\d+\.(\d+\.?)* ?\S|第 ?\d+ ?[章部節編]|[表図] ?\d+|[\uf000-\uf0ff•・●○◆■▪]|\d{1,2} (?=[^\d\s])|[①-⑳]|\[\d+\]|コラム[::])")
 
 
-FORMS = {"pdf": "pdf", "office": "pdf", "web": "web"}  # course.yaml の type → 読むときの形
+FORMS = {"pdf": "pdf", "office": "pdf", "web": "web", "text": "web"}  # course.yaml の type → 読むときの形
 
 
 def folder(c, sid):
@@ -306,14 +307,22 @@ WEB_JS = r"""
 """
 
 
-def ingest_web(c, sid, cfg, dst):
+def ingest_text(c, sid, cfg, dst):
+    path = source_file(c, sid, cfg)
+    more = textdoc.make(path, cfg.get("title") or path.stem, dst / "doc.html")
+    units, figs, warns = ingest_web(c, sid, cfg, dst, (dst / "doc.html").as_uri())
+    return units, figs, more + warns
+
+
+def ingest_web(c, sid, cfg, dst, local=None):
+    """local: 手元の HTML の場所。リンクは、見出しの印(#…)だけにする"""
     from urllib.parse import quote
 
     from .common import digesta_dir
     sys.path.insert(0, str(digesta_dir() / "scripts"))
     from digestlib.browser import browser, web_url
 
-    url = web_url(cfg.get("url"))
+    url = local or web_url(cfg.get("url"))
     p, b, pg = browser(1200, 882, 1.5)
     try:
         pg.goto(url, wait_until="load", timeout=60000)
@@ -323,7 +332,7 @@ def ingest_web(c, sid, cfg, dst):
           for (const el of document.querySelectorAll("body *")) if (["fixed", "sticky"].includes(getComputedStyle(el).position)) el.style.setProperty("position", "static", "important"); }""")
         pg.wait_for_timeout(500)
         got = pg.evaluate(WEB_JS, {"selector": cfg.get("selector"), "split": cfg.get("split")})
-        base, units, warns = pg.url.split("#")[0], [], []
+        base, units, warns = "" if local else pg.url.split("#")[0], [], []
         for i, u in enumerate(got["units"], 1):
             pg.evaluate("(i) => { const r = document.querySelector(`[data-unit='${i}']`).getBoundingClientRect(); scrollTo(0, scrollY + r.top - 90); }", i)
             pg.wait_for_timeout(80)
@@ -339,7 +348,7 @@ def ingest_web(c, sid, cfg, dst):
                 figs[str(k)] = {**f, "image": f"fig_{k}.png"}
             except Exception as e:
                 warns.append(f"図 {k}({f['title'][:20]})を撮れなかった: {str(e).splitlines()[0][:80]}")
-        if sum(len(x.get("p", "")) for u in units for x in u["blocks"]) < 200:
+        if not local and sum(len(x.get("p", "")) for u in units for x in u["blocks"]) < 200:
             warns.append("本文がほとんど取れていない。sources に selector(本文を囲む要素の CSS セレクタ)を書いて、やり直す")
         return units, figs, warns
     finally:
@@ -356,7 +365,7 @@ def ingest(c, sid):
     tmp = dst.with_name(f".{sid}.new")
     shutil.rmtree(tmp, ignore_errors=True)
     tmp.mkdir(parents=True)
-    units, figs, warns = {"pdf": ingest_pdf, "office": ingest_office, "web": ingest_web}[cfg["type"]](c, sid, cfg, tmp)
+    units, figs, warns = {"pdf": ingest_pdf, "office": ingest_office, "web": ingest_web, "text": ingest_text}[cfg["type"]](c, sid, cfg, tmp)
     (tmp / "source.json").write_text(json.dumps({"id": sid, "type": kind, "units": units, "figs": figs}, ensure_ascii=False, indent=1), encoding="utf-8")
     # 原稿を書くときに読む、まとまりごとの本文
     for u in units:
