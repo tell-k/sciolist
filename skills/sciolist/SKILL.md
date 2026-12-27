@@ -63,7 +63,7 @@ uv run "$SK/scripts/sciolist.py" <command> <教材> [options]
 | 項目 | 尋ねること | 材料 |
 |---|---|---|
 | `apply` | 誰が見るか。読み手の仕事への置き換え(「Web開発に置き換えると」のようなスライド)を入れるか。入れるなら、何に置き換えるか、札の文言、避ける話題 | `references/planning.md` |
-| `outline` | 何本に、どう分けるか。使い方と「次に読むもの」の動画を付けるか | `references/planning.md` |
+| `outline` | 何本に、どう分けるか。使い方(最初)と「次に読むもの」(最後)の動画は、既定で付ける。章立ての表に入れて見せる。資料が短くて要らなそうなときだけ、外すかを尋ねる | `references/planning.md` |
 | `design` | 見本の画像を見せて、色・書体・雰囲気 | `references/design.md` |
 | `page` | 下書きのページを見せて、案内の項目、章の中の並び、目次のまとめ方、要らない操作 | `references/page.md` |
 
@@ -85,7 +85,7 @@ uv run "$SK/scripts/sciolist.py" <command> <教材> [options]
 1. `check` で誤りと注意をなくす。
 2. `tts` で Gemini の呼び出し回数を数え、ユーザーに伝える。
 3. `build`。1 本に数分かかるので、裏で動かす。
-4. 使い方の動画は、ほかの動画ができてから `howto` → `build`(`references/extras.md`)。
+4. 使い方の動画は、ほかの動画ができてから `howto` → `build`(`references/extras.md`)。これと「次に読むもの」までできて、完成とする。
 
 ### 5. 確かめて、報告する
 

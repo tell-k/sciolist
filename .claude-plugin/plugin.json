@@ -1,7 +1,7 @@
 {
   "name": "sciolist",
   "description": "Turns source material (PDFs, web pages) into a series of narrated explainer videos and a page for watching, searching and taking notes (built for Japanese).",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "author": {
     "name": "tell-k"
   },

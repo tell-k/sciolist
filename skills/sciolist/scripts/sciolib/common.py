@@ -108,6 +108,13 @@ class Course:
                 if s.get("id") not in self.sources:
                     die(f"chapters の n: {n}: source の id {s.get('id')!r} が sources にない")
             out.append(d)
+        extras = self.cfg.get("extras") or {}
+        if bad := set(extras) - {"howto", "next"}:
+            die(f"extras に書けるのは howto と next(いまは {', '.join(map(str, bad))})")
+        have = {d["kind"] for d in out}
+        if out and (lost := [k for k, on in extras.items() if on and k not in have]):
+            die("chapters に、必ず付ける動画がない: " + "、".join(f"{KIND_LABEL[k]}(kind: {k})" for k in lost)
+                + "\n書き方は references/extras.md。外すとユーザーが決めたときだけ、course.yaml の extras を false にする")
         return out
 
     def pick(self, nums):
