@@ -19,11 +19,11 @@ approved:
   design:            # 見本: sciolist.py preview
   page:              # 下書き: sciolist.py page --draft
 
-# 資料。名前(下の main)は自由。複数並べてよい
+# 資料。名前(下の main)は英数字と _ -。複数並べてよい。sciolist.py add が、渡されたファイルから書く内容を出す
 sources:
   main:
-    type: pdf        # pdf / web
-    path: ""         # pdf: このフォルダからの相対パス
+    type: pdf        # pdf / web / office(pptx、docx など)
+    path: ""         # web のほか: このフォルダからの相対パス
     url: ""          # web: ページの URL。pdf: 公開されている場所(あれば)
     title: ""
     cite: ""         # 図に添える出典。例: 出典: 〇〇「△△」

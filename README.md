@@ -2,7 +2,7 @@
 
 English | [日本語](README.ja.md)
 
-An [Agent Skill](https://agentskills.io/) that turns source material (PDFs, web pages) into a series of narrated explainer videos and a single page for watching, searching and taking notes. A *sciolist* is someone who pretends to know more than they do; to keep you from becoming one, every part of the page links back to the original source.
+An [Agent Skill](https://agentskills.io/) that turns source material (PDFs, PowerPoint, Word, web pages) into a series of narrated explainer videos and a single page for watching, searching and taking notes. A *sciolist* is someone who pretends to know more than they do; to keep you from becoming one, every part of the page links back to the original source.
 
 - **Explainer videos**: 5–10 minutes per chapter, with the first page of the chapter, key-point slides, figures from the source, a recap, and a quiz with a 3-second countdown
 - **"How to use" and "read next" videos**: added first and last. Turn them off with `extras` in `course.yaml`
@@ -24,10 +24,11 @@ Some choices depend on the material and the audience, so sciolist asks instead o
 ## Requirements
 
 - An agent that supports Agent Skills (tested with [Claude Code](https://code.claude.com/))
-- macOS (the only tested OS)
+- macOS or Linux
 - [uv](https://docs.astral.sh/uv/) and ffmpeg
 - [digesta](https://github.com/tell-k/digesta) 0.20.0 or later, which builds the videos
-- A Gemini API key for narration and background music (shared with digesta's settings). Without it, macOS voices are used and there is no music
+- A Gemini API key for narration and background music (shared with digesta's settings). Without it, macOS voices are used and there is no music (required on Linux)
+- LibreOffice, only for PowerPoint and Word sources
 - Google Chrome, for the screenshots in the "how to use" video (optional)
 
 ## Install
@@ -50,6 +51,8 @@ npx skills add tell-k/sciolist
 ```
 /sciolist:sciolist my-course handbook.pdf https://example.com/guide
 ```
+
+Pass one source, several, or a whole folder.
 
 ## Data sent to external services
 

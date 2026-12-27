@@ -1,7 +1,7 @@
 ---
 name: sciolist
-description: 資料(PDF、Web ページ。1 つでも複数でもよい)から、章ごとのナレーション付き解説動画のシリーズと、動画を見ながら検索したり感想を書いたりできる 1 枚の視聴ページを作る、または直す。「このハンドブックを解説動画にして」「この PDF を学習教材にして」「この記事とこの PDF をまとめて、動画で学べるようにして」「教材のデザインを変えて」「視聴ページの構成を変えて」「第3章の原稿を直して作り直して」のように、資料をもとにした解説動画・学習教材・視聴ページに関わる依頼で使う。会議や勉強会の録画をまとめる依頼には digesta を使う。
-argument-hint: "<教材のフォルダ> [資料の PDF や URL …] [直したい内容]"
+description: 資料(PDF、PowerPoint、Word、Web ページ。1 つでも複数でも、フォルダごとでもよい)から、章ごとのナレーション付き解説動画のシリーズと、動画を見ながら検索したり感想を書いたりできる 1 枚の視聴ページを作る、または直す。「このハンドブックを解説動画にして」「この PDF を学習教材にして」「この研修スライドを動画にして」「この記事とこの PDF をまとめて、動画で学べるようにして」「教材のデザインを変えて」「視聴ページの構成を変えて」「第3章の原稿を直して作り直して」のように、資料をもとにした解説動画・学習教材・視聴ページに関わる依頼で使う。会議や勉強会の録画をまとめる依頼には digesta を使う。
+argument-hint: "<教材のフォルダ> [資料のファイル、フォルダ、URL …] [直したい内容]"
 ---
 
 # sciolist: 資料から学習教材を作る
@@ -15,10 +15,10 @@ argument-hint: "<教材のフォルダ> [資料の PDF や URL …] [直した�
 `$ARGUMENTS`
 
 - 1 つ目: 教材のフォルダ。なければ、資料の名前からフォルダ名を考えて提案する。
-- 資料: PDF のパスか URL。教材のフォルダの `course.yaml` に書いてあれば省略できる。
+- 資料: ファイル、フォルダ、URL。いくつでもよい。教材のフォルダの `course.yaml` に書いてあれば省略できる。
 - それ以外の文は、作りたいもの、直したい内容として読む。
 
-最初の版が読めるのは PDF と Web ページだけ。画像、docx、pptx などを渡されたら、そう伝えて、PDF に書き出してもらうなどの方法を提案する。
+読める種類は `references/sources.md`。ほかのものを渡されたら、そう伝えて、PDF に書き出してもらうなどの方法を提案する。
 
 ## フォルダ
 
@@ -27,7 +27,7 @@ argument-hint: "<教材のフォルダ> [資料の PDF や URL …] [直した�
 ├── course.yaml        資料、読み手、章立て、デザイン、ページの構成     ← 人が編集する
 ├── digesta.md         声、外部送信の可否、用語の読み                   ← 人が編集する
 ├── src/chNN.yaml      章の原稿                                         ← 人が編集する
-├── sources/           資料の PDF
+├── sources/           資料のファイル
 ├── bgm.wav            全部の動画で使う曲(最初のビルドで作る)
 ├── page.css           視聴ページの見た目の追加(任意)
 ├── styles/、chNN/、work/   自動で作る
@@ -43,7 +43,7 @@ SK="<この SKILL.md があるフォルダの絶対パス>"   # Claude Code で�
 uv run "$SK/scripts/sciolist.py" <command> <教材> [options]
 ```
 
-`init` / `status` / `ingest` / `shot` / `preview` / `page` / `check` / `tts` / `build` / `read` / `howto` / `serve`。説明は引数なしの `--help`。uv、ffmpeg、digesta(0.20.0 以降)が要る。
+`init` / `add` / `status` / `ingest` / `shot` / `preview` / `page` / `check` / `tts` / `build` / `read` / `howto` / `serve`。説明は引数なしの `--help`。uv、ffmpeg、digesta(0.20.0 以降)が要る。
 
 ## 進め方
 
@@ -51,7 +51,7 @@ uv run "$SK/scripts/sciolist.py" <command> <教材> [options]
 
 ### 1. 資料を取り込む
 
-1. `init` でフォルダを作り、資料を `sources/` に置いて `course.yaml` の `title`、`label`、`sources` を書く。
+1. `init` でフォルダを作り、`add` に資料を渡す(`references/sources.md`)。出た内容を `course.yaml` の `sources` に写し、`title` と `label` も書く。
 2. `ingest`。見出しの一覧、字数、図、注意が出る。注意が出たページは `shot` で画像を見る。
 3. 本文は `work/sources/<名前>/unit_NNN.txt` を読む。長い資料は、目次と各章の冒頭から先に読む。
 4. 資料の利用条件(転載、出典の書き方、加工したときの書き方)を、資料の中と公開元のページで調べ、`terms` と `cite` に書く。

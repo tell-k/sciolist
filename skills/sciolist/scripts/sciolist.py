@@ -1,13 +1,14 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["pyyaml>=6", "pillow>=10", "pdfplumber>=0.11", "cryptography>=42", "playwright>=1.48", "numpy>=1.26", "fonttools>=4.47"]
+# dependencies = ["pyyaml>=6", "pillow>=10", "pdfplumber>=0.11", "cryptography>=42", "playwright>=1.48", "numpy>=1.26", "fonttools>=4.47", "python-pptx>=1.0"]
 # ///
 """資料から、解説動画のシリーズと視聴ページを作る。
 
 usage: uv run sciolist.py <command> <教材のフォルダ> [options]
 
   init     教材のフォルダに course.yaml と digesta.md を作る
+  add      渡されたファイル・フォルダ・URL を sources/ に写し、course.yaml に書く内容を出す    ファイル …
   status   何がそろっていて、何が足りないかを出す
   ingest   資料(course.yaml の sources)を取り込み、見出しの一覧を出す      [名前 …]
   shot     資料の 1 ページ(Web は 1 見出し)を画像にする                    名前 番号
@@ -24,7 +25,7 @@ import argparse, os, secrets, sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from sciolib import build, design, howto, ingest, page, text  # noqa: E402
+from sciolib import build, design, howto, ingest, intake, page, text  # noqa: E402
 from sciolib.common import ASSETS, GATES, Course, die, digesta_dir, frontmatter  # noqa: E402
 
 
@@ -69,14 +70,14 @@ def cmd_shot(a):
     c = Course(a.course)
     if a.name not in c.sources:
         die(f"course.yaml の sources にない名前: {a.name}")
-    if c.sources[a.name].get("type") == "web":
+    if ingest.form(c.sources[a.name]) == "web":
         f = ingest.folder(c, a.name) / f"shot_{a.unit}.png"
         if not f.exists():
             die(f"{f} がない")
     else:
         f = c.work / "shots" / f"{a.name}_{a.unit:03d}.png"
         f.parent.mkdir(parents=True, exist_ok=True)
-        ingest.pdf_image(c, c.sources[a.name], a.unit, 130).save(f)
+        ingest.pdf_image(c, ingest.paged(c, a.name), a.unit, 130).save(f)
     print(f)
 
 
@@ -134,6 +135,7 @@ def main():
         return s
 
     add("init", cmd_init)
+    add("add", lambda a: intake.add(a.course, a.items)).add_argument("items", nargs="+")
     add("status", cmd_status)
     add("ingest", cmd_ingest).add_argument("names", nargs="*")
     s = add("shot", cmd_shot)
