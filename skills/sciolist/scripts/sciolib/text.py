@@ -69,9 +69,9 @@ def figure(c, d, f):
             made, title = ("file", ingest.folder(c, sid) / g["image"], f.get("crop")), f.get("title") or g["title"]
             credit = f"{cite}{' 図 ' + str(f['n']) if src['type'] == 'pdf' else ''}{'の一部を拡大' if f.get('crop') else ''}({unit(g['unit'])})"
         elif f.get("page") and f.get("box") and src["type"] == "pdf":
-            made, title, credit = ("page", cfg, f["page"], f["box"]), f.get("title", ""), f"{cite}({unit(f['page'])})"
+            made, title, credit = ("page", ingest.paged(c, sid), f["page"], f["box"]), f.get("title", ""), f"{cite}({unit(f['page'])})"
         else:
-            die(f"{where}: n(図番号)、page と box(PDF のみ)、img のどれかを書く")
+            die(f"{where}: n(図番号)、page と box(ページのある資料だけ)、img のどれかを書く")
         box = f.get("crop") or f.get("box")
         if box and not (len(box) == 4 and 0 <= box[0] < box[2] <= 1 and 0 <= box[1] < box[3] <= 1):
             die(f"{where}: 範囲は [左, 上, 右, 下] を 0〜1 で書く")

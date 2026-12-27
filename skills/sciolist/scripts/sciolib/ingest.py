@@ -3,8 +3,9 @@
 work/sources/<名前>/source.json:
   units  本文のまとまり [{n, label, link, head, y, blocks: [段落 か {t: 表, h: 1 行目が見出しか}]}]。PDF は 1 ページ、Web は 1 見出し
   figs   図 {番号: {unit, title, image}}
+PDF と Web ページのほかの種類は、どちらかの形にしてから読む(FORMS)。source.json の type には、読んだときの形が入る
 """
-import json, os, re, shutil, statistics, unicodedata
+import json, os, re, shutil, statistics, subprocess, sys, tempfile, unicodedata
 from concurrent.futures import ProcessPoolExecutor
 
 from .common import die
@@ -13,8 +14,21 @@ CAPTION = re.compile(r"^(?:図表?|Figure|Fig\.?)\s*(\d+(?:[.\-–]\d+)*)\s*[:.�
 ITEM_HEAD = re.compile(r"^(\d+\.(\d+\.?)* ?\S|第 ?\d+ ?[章部節編]|[表図] ?\d+|[\uf000-\uf0ff•・●○◆■▪]|\d{1,2} (?=[^\d\s])|[①-⑳]|\[\d+\]|コラム[::])")
 
 
+FORMS = {"pdf": "pdf", "office": "pdf", "web": "web"}  # course.yaml の type → 読むときの形
+
+
 def folder(c, sid):
     return c.work / "sources" / sid
+
+
+def form(cfg):
+    return FORMS.get(cfg.get("type"))
+
+
+def paged(c, sid):
+    """ページのある資料の設定。PDF に変えて読む種類なら、path を変えたあとの PDF にする"""
+    cfg = c.sources[sid]
+    return cfg if cfg["type"] == "pdf" else {**cfg, "path": str((folder(c, sid) / "doc.pdf").relative_to(c.root))}
 
 
 def load(c, sid):
@@ -135,12 +149,10 @@ def pdf_blocks(items, wide):
     return out
 
 
-def ingest_pdf(c, sid, cfg, dst):
+def ingest_pdf(c, sid, cfg, dst, path=None):
     import pdfplumber
 
-    path = c.root / (cfg.get("path") or "")
-    if not path.is_file():
-        die(f"資料 {sid} の PDF がない: {path}")
+    path = path or source_file(c, sid, cfg)
     with pdfplumber.open(path) as pdf:
         total = len(pdf.pages)
     workers = max(1, min(4, (os.cpu_count() or 2) // 2))
@@ -163,6 +175,79 @@ def ingest_pdf(c, sid, cfg, dst):
                       "head": clean(big["l"]) if big else "", "y": big["y"] if big else 0, "blocks": pdf_blocks(items, wide)})
         for num, title in fs:
             figs.setdefault(num, {"unit": i, "title": title, "image": f"fig_{num}.png"})
+    return units, figs, warns
+
+
+def source_file(c, sid, cfg):
+    path = c.root / (cfg.get("path") or "")
+    if not path.is_file():
+        die(f"資料 {sid} のファイルがない: {path}")
+    return path
+
+
+# ---------- pptx、docx など ----------
+def soffice():
+    found = shutil.which("soffice") or shutil.which("libreoffice") or next(filter(os.path.exists, ["/Applications/LibreOffice.app/Contents/MacOS/soffice"]), None)
+    return found or die("この種類の資料を読むには LibreOffice が要る(macOS: brew install --cask libreoffice、Ubuntu: apt-get install libreoffice-writer libreoffice-impress)。"
+                        "入れられなければ、PDF に書き出してもらう")
+
+
+def pptx_extra(path):
+    """(表示するスライドの発表者ノートの一覧, 非表示のスライドの番号)。PDF には、非表示のスライドは出ない"""
+    from pptx import Presentation
+
+    notes, hidden = [], []
+    for i, s in enumerate(Presentation(str(path)).slides, 1):
+        if s._element.get("show") in ("0", "false"):
+            hidden.append(i)
+        else:
+            frame = s.notes_slide.notes_text_frame if s.has_notes_slide else None
+            notes.append(frame.text.strip() if frame else "")
+    return notes, hidden
+
+
+def bullets(blocks):
+    """「•」だけの行を、次の行の頭に付ける"""
+    out, mark = [], False
+    for b in blocks:
+        if re.fullmatch(r"[•・●○■□▪–‣◦]", b.get("p", "")):
+            mark = True
+            continue
+        out.append({**b, "p": "・" + b["p"]} if mark and "p" in b else b)
+        mark = False
+    return out
+
+
+def ingest_office(c, sid, cfg, dst):
+    path, exe = source_file(c, sid, cfg), soffice()
+    with tempfile.TemporaryDirectory() as tmp:
+        # 開いている LibreOffice とぶつからないよう、設定の置き場所を分ける
+        profile = os.path.join(tmp, "lo")
+        try:
+            r = subprocess.run([exe, f"-env:UserInstallation=file://{profile}", "--headless", "--convert-to", "pdf", "--outdir", tmp, str(path)],
+                               capture_output=True, encoding="utf-8", errors="replace", timeout=300, check=False)
+        except subprocess.TimeoutExpired:
+            die(f"資料 {sid} を PDF にできない(5 分待っても終わらない): {path}")
+        made = os.path.join(tmp, path.stem + ".pdf")
+        if not os.path.exists(made):
+            die(f"資料 {sid} を PDF にできない: {path}\n{(r.stderr or r.stdout)[-800:]}")
+        shutil.move(made, dst / "doc.pdf")
+    units, figs, warns = ingest_pdf(c, sid, cfg, dst, dst / "doc.pdf")
+    slides = path.suffix.lower() in (".pptx", ".ppt", ".odp")
+    for u in units:
+        u["label"] = f"スライド {u['n']}" if slides else f"{u['n']}ページ"
+        u["blocks"] = bullets(u["blocks"])
+    if path.suffix.lower() == ".pptx":
+        notes, hidden = pptx_extra(path)
+        if hidden:
+            warns.append(f"非表示のスライドは読まない: {', '.join(map(str, hidden))} 枚目(以後の番号は、その分だけ前にずれる)")
+        if any(notes) and len(notes) == len(units):
+            for u, n in zip(units, notes):
+                u["blocks"] += [{"p": "発表者ノート: " + clean(x) if i == 0 else clean(x), "y": 1} for i, x in enumerate(filter(str.strip, n.splitlines()))]
+            warns.append(f"発表者ノートを読んだ({sum(map(bool, notes))} 枚)。視聴ページの原典の本文にも入る。見せてよいかをユーザーに確かめる")
+        elif any(notes):
+            warns.append("発表者ノートは、スライドと枚数が合わないので読んでいない")
+    warns.append("PDF に変えたときに、書体や改ページが変わることがある。shot で何ページか見て、崩れていないか確かめる")
     return units, figs, warns
 
 
@@ -222,7 +307,6 @@ WEB_JS = r"""
 
 
 def ingest_web(c, sid, cfg, dst):
-    import sys
     from urllib.parse import quote
 
     from .common import digesta_dir
@@ -265,14 +349,14 @@ def ingest_web(c, sid, cfg, dst):
 # ---------- 入口 ----------
 def ingest(c, sid):
     cfg = c.sources[sid]
-    kind = cfg.get("type")
-    if kind not in ("pdf", "web"):
-        die(f"資料 {sid} の type は pdf か web(いまは {kind!r})")
+    kind = form(cfg)
+    if not kind:
+        die(f"資料 {sid} の type は {' / '.join(FORMS)} のどれか(いまは {cfg.get('type')!r})")
     dst = folder(c, sid)
     tmp = dst.with_name(f".{sid}.new")
     shutil.rmtree(tmp, ignore_errors=True)
     tmp.mkdir(parents=True)
-    units, figs, warns = (ingest_pdf if kind == "pdf" else ingest_web)(c, sid, cfg, tmp)
+    units, figs, warns = {"pdf": ingest_pdf, "office": ingest_office, "web": ingest_web}[cfg["type"]](c, sid, cfg, tmp)
     (tmp / "source.json").write_text(json.dumps({"id": sid, "type": kind, "units": units, "figs": figs}, ensure_ascii=False, indent=1), encoding="utf-8")
     # 原稿を書くときに読む、まとまりごとの本文
     for u in units:
@@ -333,7 +417,7 @@ def opening_shot(c, d, dst):
     if s.get("heading"):
         key = re.sub(r"\s", "", s["heading"])
         y = next((b["y"] for b in u["blocks"] if re.sub(r"\s", "", b.get("p", "")).startswith(key)), y)
-    im = pdf_image(c, cfg, u["n"])
+    im = pdf_image(c, paged(c, s["id"]), u["n"])
     h = min(im.width * 0.735, im.height)  # 表紙の枠の縦横の比に合わせる
     top = min(max(y * im.height - h * 0.2, 0), im.height - h)
     im.crop((0, int(top), im.width, int(top + h))).save(dst)

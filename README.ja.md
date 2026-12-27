@@ -2,7 +2,7 @@
 
 [English](README.md) | 日本語
 
-資料(PDF・Web ページ)から、章ごとのナレーション付き解説動画と、見ながら検索したり感想を書いたりできる視聴ページを作る [Agent Skill](https://agentskills.io/)。名前は「知ったかぶり」を意味する英語。動画を見ただけで分かった気にならないように、どこからでも原典に戻れる作りにしている。
+資料(PDF・PowerPoint・Word・Web ページ)から、章ごとのナレーション付き解説動画と、見ながら検索したり感想を書いたりできる視聴ページを作る [Agent Skill](https://agentskills.io/)。名前は「知ったかぶり」を意味する英語。動画を見ただけで分かった気にならないように、どこからでも原典に戻れる作りにしている。
 
 - **解説動画**: 1 章 5〜10 分。資料の先頭のページ、要点のスライド、資料の図、おさらい、3 秒のカウントダウン付きクイズ
 - **使い方と「次に読むもの」の動画**: 最初と最後に付ける。要らなければ `course.yaml` の `extras` で外せる
@@ -22,10 +22,11 @@
 ## 必要なもの
 
 - Agent Skills に対応したエージェント([Claude Code](https://code.claude.com/) で確認)
-- macOS(確認しているのは macOS だけ)
+- macOS か Linux
 - [uv](https://docs.astral.sh/uv/)、ffmpeg
 - [digesta](https://github.com/tell-k/digesta) 0.20.0 以降(動画のビルドに使う)
-- Gemini の API キー(ナレーションと BGM。digesta の設定をそのまま使う)。使わないときは macOS の音声で、BGM なしになる
+- Gemini の API キー(ナレーションと BGM。digesta の設定をそのまま使う)。使わないときは macOS の音声で、BGM なしになる(Linux では必須)
+- LibreOffice(PowerPoint や Word を渡すときだけ)
 - Google Chrome(使い方の動画に載せる画面の撮影に使う。なくても動く)
 
 ## 入れかた
@@ -49,7 +50,7 @@ npx skills add tell-k/sciolist
 /sciolist:sciolist my-course handbook.pdf https://example.com/guide
 ```
 
-「このハンドブックを解説動画にして」のように頼んでもよい。
+資料は、1 つでも、いくつでも、フォルダごとでもよい。「このハンドブックを解説動画にして」のように頼んでもよい。
 
 ## 外部への送信と費用
 
