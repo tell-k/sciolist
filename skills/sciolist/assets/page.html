@@ -695,7 +695,7 @@
         <select id="rate">
           <option value="0.75">0.75x</option>
           <option value="1">1x</option>
-          <option value="1.25">1.25x</option>
+          <option value="1.2">1.2x</option>
           <option value="1.5">1.5x</option>
           <option value="1.75">1.75x</option>
           <option value="2">2x</option>
@@ -1272,8 +1272,9 @@
         if (!ev.target.closest("#search")) results.hidden = true;
       });
 
-      // 再生速度をすべての動画に一括で反映する(選んだ値は保存して次回も使う)
-      const RATE_KEY = `${DATA.key}:playback-rate`;
+      // 再生速度をすべての動画に一括で反映する(選んだ値だけを保存して次回も使う。選んでいなければ 1.2x、速度の欄がないページは 1x)
+      const RATE_KEY = `${DATA.key}:rate`;
+      const DEFAULT_RATE = DATA.header.includes("rate") ? "1.2" : "1";
       const rateSelect = document.getElementById("rate");
       const applyRate = (rate) => {
         for (const { video } of sections) {
@@ -1281,18 +1282,18 @@
           video.defaultPlaybackRate = rate;
           video.playbackRate = rate;
         }
-        localStorage.setItem(RATE_KEY, String(rate));
       };
-      const savedRate = localStorage.getItem(RATE_KEY) ?? "1";
+      const savedRate = localStorage.getItem(RATE_KEY) ?? DEFAULT_RATE;
       rateSelect.value = [...rateSelect.options].some(
         (o) => o.value === savedRate,
       )
         ? savedRate
-        : "1";
+        : DEFAULT_RATE;
       applyRate(Number(rateSelect.value));
-      rateSelect.addEventListener("change", () =>
-        applyRate(Number(rateSelect.value)),
-      );
+      rateSelect.addEventListener("change", () => {
+        applyRate(Number(rateSelect.value));
+        localStorage.setItem(RATE_KEY, rateSelect.value);
+      });
 
       // ヘッダーの高さを CSS 変数に反映(サイドバーの位置とスクロール先の余白に使う)
       const header = document.querySelector("header");
