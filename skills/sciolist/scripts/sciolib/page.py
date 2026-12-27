@@ -80,19 +80,22 @@ def scenes(c, raw, has_video):
 
 
 def source_link(c, sid, unit, share):
-    """原典の該当箇所へのリンク。手元の PDF があればそれを、人に渡す版では公開されている URL を開く"""
+    """原典の該当箇所へのリンク。手元のファイルがあればそれを、人に渡す版では公開されている URL を開く"""
     cfg = c.sources[sid]
-    if ingest.form(cfg) == "web":
+    if cfg["type"] == "web":
         return unit["link"]
     if share:
         return cfg["url"] + unit["link"] if str(cfg.get("url", "")).lower().split("?")[0].endswith(".pdf") else ""
-    return quote(f"原典_{sid}.pdf") + unit["link"]
+    return quote(f"原典_{sid}." + ("pdf" if ingest.form(cfg) == "pdf" else "html")) + unit["link"]
 
 
-def link_pdfs(c):
+def link_sources(c):
     for sid, cfg in c.sources.items():
-        if ingest.form(cfg) == "pdf":
-            dst, src = c.out / f"原典_{sid}.pdf", c.root / ingest.paged(c, sid)["path"]
+        if cfg.get("type") != "web":
+            if ingest.form(cfg) == "pdf":
+                dst, src = c.out / f"原典_{sid}.pdf", c.root / ingest.paged(c, sid)["path"]
+            else:
+                dst, src = c.out / f"原典_{sid}.html", ingest.folder(c, sid) / "doc.html"
             if dst.is_symlink():
                 dst.unlink()
             if not dst.exists():
@@ -185,7 +188,7 @@ def make(c, draft=False, share=False, to=None):
     if lost and not draft:
         die("動画がまだない章がある(下書きなら --draft): " + "、".join(lost))
     if not share:
-        link_pdfs(c)
+        link_sources(c)
     if not to and not cfg["texts"].get("about") and "about" in cfg["intro"]:
         print("注意: 資料の説明がない(course.yaml の page.texts.about に、誰がいつ出した何の資料かを書く)")
     data = {"title": c.title, "key": c.cfg.get("key") or c.root.name, "chapters": chs, "header": cfg["header"], "chapter": cfg["chapter"], "scripts": cfg["scripts"],
