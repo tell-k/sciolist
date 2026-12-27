@@ -42,7 +42,7 @@ apply:
 
 ```yaml
 chapters:
-  - {n: 90, kind: howto, title: この教材の使い方, gist: 見る、探す、書く、深掘りする}
+  - {n: 90, kind: howto, title: この資料の使い方, gist: 見る、探す、書く、深掘りする}
   - {n: 0, kind: overview, title: この資料の地図, gist: 5 部 16 章の構成, source: {id: main, from: 7, to: 12}}
   - {n: 1, title: 要求とは何か, part: 第1部 基礎, gist: 要望と要求と要件を分ける, source: {id: main, from: 17, to: 20, heading: 第1章, until: 第2章}}
   - {n: 91, kind: next, title: 次に読むもの, gist: 理解を深める一次情報}

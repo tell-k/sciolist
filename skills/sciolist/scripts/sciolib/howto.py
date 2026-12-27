@@ -1,4 +1,4 @@
-"""「この教材の使い方」の動画。視聴ページの実際の画面を撮り、ひな形から原稿を書く"""
+"""「この資料の使い方」の動画。視聴ページの実際の画面を撮り、ひな形から原稿を書く"""
 import json
 
 import yaml
@@ -97,7 +97,7 @@ def capture(c, target):
 def make(c, shots_only=False):
     d = next((x for x in c.chapters if x["kind"] == "howto"), None)
     if not d:
-        die("course.yaml の chapters の先頭に、使い方の章を足す。例: - {n: 90, kind: howto, title: この教材の使い方, gist: 見る、探す、書く、深掘りする}")
+        die("course.yaml の chapters の先頭に、使い方の章を足す。例: - {n: 90, kind: howto, title: この資料の使い方, gist: 見る、探す、書く、深掘りする}")
     cfg = page.config(c)
     chs = [page.chapter(c, cfg, x, False, []) for x in c.chapters]
     target = next((x for x, y in zip(chs, c.chapters) if x["file"] and y["kind"] == "chapter"), None) or next((x for x in chs if x["file"] and x["id"] != f"ch{d['n']:02d}"), None)
