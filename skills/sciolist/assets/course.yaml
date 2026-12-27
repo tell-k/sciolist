@@ -36,8 +36,15 @@ sources:
 #           heading / until: 1 ページに 2 つの章があるときの、始まりと終わりの見出し(行の頭の文字)
 chapter_label: 第{n}章
 chapters: []
+# - {n: 90, kind: howto, title: この教材の使い方, gist: 見る、探す、書く、深掘りする}
 # - {n: 0, kind: overview, title: この資料の地図, gist: 全体の構成と読み方, source: {id: main, from: 1, to: 6}}
 # - {n: 1, title: 〇〇とは何か, part: 第1部 基礎, gist: 1〜2 文の要約, source: {id: main, from: 7, to: 12, heading: 第1章}}
+# - {n: 91, kind: next, title: 次に読むもの, gist: 理解を深める一次情報}
+
+# 必ず付ける動画。true なのに上の chapters になければ止まる。外すとユーザーが決めたときだけ false にする
+extras:
+  howto: true        # 使い方(最初に置く)
+  next: true         # 次に読むもの(最後に置く)
 
 # スライドのデザイン。sciolist.py preview で見本を作って決める。書き方は references/design.md
 design:
