@@ -102,6 +102,11 @@ def split(wav, texts):
     return list(zip(starts, ends)), rate
 
 
+def misread(r, rate):
+    """読み飛ばしや読み違いを疑うか。短い文は数文字の聞き取りの揺れで割合が下がるので、合わない文字の数も見る"""
+    return rate < 0.7 and not (rate >= 0.5 and (1 - rate) * len(kana(r)) <= 8)
+
+
 def cut(src, a, b, dst):
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(src), "-ss", f"{a:.3f}", "-to", f"{b:.3f}", "-ac", "1", "-ar", "24000", "-c:a", "pcm_s16le", str(dst)], check=True)
 
@@ -160,8 +165,8 @@ def run(dirs, do, maxreq):
                     segs, rate = split(wav, [t for _, t in g])
                 except ValueError as e:
                     print(f"  {names[0]}〜{names[-1]}: 切り分けられない({e})。この組は 1 枚ずつの合成に任せる", flush=True); continue
-            if min(rate) < 0.7:
-                bad = ", ".join(f"{x} {r:.0%}" for x, r in zip(names, rate) if r < 0.7)
+            bad = ", ".join(f"{x} {r:.0%}" for (x, t), r in zip(g, rate) if misread(t, r))
+            if bad:
                 print(f"  {names[0]}〜{names[-1]}: 聞き取りが原稿と合わない({bad})。この組は 1 枚ずつの合成に任せる", flush=True); continue
             for (name, spoken), (a, b) in zip(g, segs):
                 dst = ep.work / "narr" / f"{name}.wav"
