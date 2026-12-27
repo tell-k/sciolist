@@ -25,7 +25,7 @@ Some choices depend on the material and the audience, so sciolist asks instead o
 - An agent that supports Agent Skills (tested with [Claude Code](https://code.claude.com/))
 - macOS (the only tested OS)
 - [uv](https://docs.astral.sh/uv/) and ffmpeg
-- [digesta](https://github.com/tell-k/digesta) 0.18.0 or later, which builds the videos
+- [digesta](https://github.com/tell-k/digesta) 0.20.0 or later, which builds the videos
 - A Gemini API key for narration and background music (shared with digesta's settings). Without it, macOS voices are used and there is no music
 - Google Chrome, for the screenshots in the "how to use" video (optional)
 

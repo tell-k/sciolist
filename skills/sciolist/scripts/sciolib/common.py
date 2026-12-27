@@ -55,9 +55,10 @@ def digesta_dir():
         cands += [claude / "skills/digesta", home / ".agents/skills/digesta", home / ".codex/skills/digesta",
                   SKILL.parent / "digesta", SKILL.parents[2] / "digesta/skills/digesta"]  # 最後は、隣に clone したリポジトリ(--plugin-dir で使うとき)
     for c in cands:
-        if (c / "scripts/digestlib/story.py").exists():  # storyboard が入った 0.18.0 以降
+        f = c / "scripts/digestlib/narration.py"
+        if f.exists() and "def voice_ready(" in f.read_text(encoding="utf-8"):  # narration_speed が入った 0.20.0 以降
             return c
-    die("digesta(0.18.0 以降)が見つからない。/plugin install digesta@tell-k で入れるか、環境変数 DIGESTA に skills/digesta の場所を書く"
+    die("digesta(0.20.0 以降)が見つからない。/plugin install digesta@tell-k で入れるか、環境変数 DIGESTA に skills/digesta の場所を書く"
         + ("\n探した場所: " + ", ".join(map(str, cands)) if cands else ""))
 
 

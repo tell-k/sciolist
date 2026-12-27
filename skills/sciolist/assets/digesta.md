@@ -4,6 +4,7 @@ external_api: ask    # ナレーションの原稿と BGM の指示を Google(Ge
 narration: gemini
 voice: Leda
 voice_style: "a woman in her twenties narrating an e-learning video in Japanese; friendly, calm and clear, natural intonation, moderate pace"
+narration_speed: 1.25   # ナレーションを読む速さ(倍率、0.5〜2.0)。声の高さは変わらない。視聴ページの 1x がこの速さになる。原稿の量もこの速さで決める
 bgm_gain: 0.166
 credit: ""
 ---

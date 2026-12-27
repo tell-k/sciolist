@@ -23,7 +23,7 @@
 - Agent Skills に対応したエージェント([Claude Code](https://code.claude.com/) で確認)
 - macOS(確認しているのは macOS だけ)
 - [uv](https://docs.astral.sh/uv/)、ffmpeg
-- [digesta](https://github.com/tell-k/digesta) 0.18.0 以降(動画のビルドに使う)
+- [digesta](https://github.com/tell-k/digesta) 0.20.0 以降(動画のビルドに使う)
 - Gemini の API キー(ナレーションと BGM。digesta の設定をそのまま使う)。使わないときは macOS の音声で、BGM なしになる
 - Google Chrome(使い方の動画に載せる画面の撮影に使う。なくても動く)
 
