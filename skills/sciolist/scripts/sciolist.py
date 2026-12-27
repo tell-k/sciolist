@@ -17,13 +17,14 @@ usage: uv run sciolist.py <command> <教材のフォルダ> [options]
   tts      音声合成(Gemini)の呼び出し回数を数える。API は呼ばない          [番号 …]
   build    動画を作り、output/ に並べて、視聴ページも作り直す               [番号 …] [--max-calls 20]
   read     合成した声の読みを原稿と比べる(Gemini を 1 本に 1 回ほど呼ぶ)   [番号 …]
+  howto    視聴ページの画面を撮り、使い方の動画の原稿を書く                [--shots]
   serve    視聴ページを、同じ Wi-Fi のスマホで開けるようにする              [--port 8765]
 """
 import argparse, os, secrets, sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from sciolib import build, design, ingest, page, text  # noqa: E402
+from sciolib import build, design, howto, ingest, page, text  # noqa: E402
 from sciolib.common import ASSETS, GATES, Course, die, digesta_dir, frontmatter  # noqa: E402
 
 
@@ -150,6 +151,7 @@ def main():
     s.add_argument("nums", nargs="*")
     s.add_argument("--max-calls", type=int, default=20, help="この実行で音声合成を呼ぶ回数の上限")
     add("read", lambda a: build.readcheck(Course(a.course), a.nums)).add_argument("nums", nargs="*")
+    add("howto", lambda a: howto.make(Course(a.course), a.shots)).add_argument("--shots", action="store_true", help="画面だけ撮り直す")
     s = add("serve", cmd_serve)
     s.add_argument("--port", type=int, default=8765)
     s.add_argument("--host", help="待ち受けるアドレス。省くと Wi-Fi のアドレス")

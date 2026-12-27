@@ -100,9 +100,18 @@ def link_pdfs(c):
 
 
 def publish(c, d):
-    """仕上がった動画を、いまの並びと題名の名前で output/ に置く"""
+    """仕上がった動画を、いまの並びと題名の名前で output/ に置く。前の名前で置いた同じ動画があれば、名前を変えるだけにする"""
     src, dst = c.ch(d) / "digest/work/final.mp4", c.out / c.video_name(d)
-    if src.exists() and not (dst.exists() and (a := src.stat()).st_size == (b := dst.stat()).st_size and a.st_mtime_ns == b.st_mtime_ns):
+    if not src.exists():
+        return
+    same = lambda f: (f.stat().st_size, f.stat().st_mtime_ns) == (src.stat().st_size, src.stat().st_mtime_ns)
+    old = [f for f in c.out.glob("*.mp4") if f != dst and same(f)]
+    if dst.exists() and same(dst):
+        for f in old:  # 中身が同じ写し。もとは final.mp4 にある
+            f.unlink()
+    elif old:
+        old[0].replace(dst)
+    else:
         shutil.copy2(src, dst)
 
 
@@ -164,7 +173,8 @@ def intro(c, cfg, chapters, videos, share):
     return f'<div class="intro">{"".join(out)}</div>' if any(out) else ""
 
 
-def make(c, draft=False, share=False):
+def make(c, draft=False, share=False, to=None):
+    """to を渡すと、そこに書いて (場所, データ) を返す(画面の撮影用)"""
     cfg = config(c)
     if not c.chapters:
         die("course.yaml の chapters が空")
@@ -176,7 +186,7 @@ def make(c, draft=False, share=False):
         die("動画がまだない章がある(下書きなら --draft): " + "、".join(lost))
     if not share:
         link_pdfs(c)
-    if not cfg["texts"].get("about") and "about" in cfg["intro"]:
+    if not to and not cfg["texts"].get("about") and "about" in cfg["intro"]:
         print("注意: 資料の説明がない(course.yaml の page.texts.about に、誰がいつ出した何の資料かを書く)")
     data = {"title": c.title, "key": c.cfg.get("key") or c.root.name, "chapters": chs, "header": cfg["header"], "chapter": cfg["chapter"], "scripts": cfg["scripts"],
             "toc": cfg["toc"], "toc_open": bool(cfg["toc_open"]), "placeholder": cfg["note_placeholder"]}
@@ -186,6 +196,9 @@ def make(c, draft=False, share=False):
     tpl = (own if own.exists() else ASSETS / "page.html").read_text(encoding="utf-8")
     page = re.sub(r"\{\{(" + "|".join(fill) + r")\}\}", lambda m: fill[m[1]], tpl)
     dst = c.out / ("視聴と感想_下書き.html" if draft and lost else "視聴と感想_本文なし.html" if share else NAME)
+    if to:
+        to.write_text(page, encoding="utf-8")
+        return to, data
     dst.write_text(page, encoding="utf-8")
     print(f"視聴ページ: {len(chs)} 章、動画 {len(videos)} 本" + (f"({hm(sum(map(dur, videos)))})" if videos else "") + f"、場面 {sum(len(x['video']) for x in chs)}、原典の本文 {sum(len(x['book']) for x in chs)} か所 → {dst}")
     known = {c.video_name(d) for d in c.chapters}
