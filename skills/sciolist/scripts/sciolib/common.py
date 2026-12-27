@@ -7,6 +7,7 @@ import yaml
 SKILL = Path(__file__).resolve().parents[2]
 ASSETS = SKILL / "assets"
 GATES = {"apply": "読み手の仕事への置き換え", "outline": "章立て", "design": "スライドのデザイン", "page": "視聴ページの構成"}
+IMAGES = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".heic", ".heif", ".tif", ".tiff", ".bmp"}
 KINDS = ("chapter", "overview", "column", "howto", "next")
 KIND_LABEL = {"overview": "全体像", "column": "コラム", "howto": "はじめに", "next": "次に読むもの"}
 
@@ -17,6 +18,11 @@ def die(msg):
 
 def plain(s):
     return re.sub(r"<[^>]+>", "", str(s or ""))
+
+
+def natural(f):
+    """2.png を 10.png より前に並べる"""
+    return [(0, int(x), "") if x.isdecimal() else (1, 0, x.lower()) for x in re.split(r"(\d+)", str(f)) if x]
 
 
 def read_yaml(path):

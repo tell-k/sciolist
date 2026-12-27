@@ -22,7 +22,7 @@ approved:
 # 資料。名前(下の main)は英数字と _ -。複数並べてよい。sciolist.py add が、渡されたファイルから書く内容を出す
 sources:
   main:
-    type: pdf        # pdf / web / office(pptx、docx など)/ text(md、txt)
+    type: pdf        # pdf / web / office(pptx、docx など)/ text(md、txt)/ image(画像のファイルかフォルダ)
     path: ""         # web のほか: このフォルダからの相対パス
     url: ""          # web: ページの URL。pdf: 公開されている場所(あれば)
     title: ""

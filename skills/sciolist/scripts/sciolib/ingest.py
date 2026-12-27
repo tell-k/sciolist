@@ -9,13 +9,13 @@ import json, os, re, shutil, statistics, subprocess, sys, tempfile, unicodedata
 from concurrent.futures import ProcessPoolExecutor
 
 from . import textdoc
-from .common import die
+from .common import IMAGES, die, natural
 
 CAPTION = re.compile(r"^(?:図表?|Figure|Fig\.?)\s*(\d+(?:[.\-–]\d+)*)\s*[:.：．]?\s*(.*)$", re.I)
 ITEM_HEAD = re.compile(r"^(\d+\.(\d+\.?)* ?\S|第 ?\d+ ?[章部節編]|[表図] ?\d+|[\uf000-\uf0ff•・●○◆■▪]|\d{1,2} (?=[^\d\s])|[①-⑳]|\[\d+\]|コラム[::])")
 
 
-FORMS = {"pdf": "pdf", "office": "pdf", "web": "web", "text": "web"}  # course.yaml の type → 読むときの形
+FORMS = {"pdf": "pdf", "office": "pdf", "image": "pdf", "web": "web", "text": "web"}  # course.yaml の type → 読むときの形
 
 
 def folder(c, sid):
@@ -252,6 +252,59 @@ def ingest_office(c, sid, cfg, dst):
     return units, figs, warns
 
 
+# ---------- 画像 ----------
+def frames(path):
+    """画像を、向きを直し、透明な所を白にして返す。TIFF は中の全部のページ、ほかは最初の 1 コマ"""
+    import pillow_heif
+    from PIL import Image, ImageOps, ImageSequence
+
+    pillow_heif.register_heif_opener()
+    try:
+        with Image.open(path) as im:
+            for f in ImageSequence.Iterator(im) if im.format == "TIFF" else [im]:
+                f = ImageOps.exif_transpose(f).convert("RGBA")
+                f.thumbnail((2600, 2600))
+                yield Image.alpha_composite(Image.new("RGBA", f.size, "white"), f).convert("RGB")
+    except OSError as e:
+        die(f"画像を読めない: {path}({e})")
+
+
+def ingest_image(c, sid, cfg, dst):
+    """1 枚を 1 ページにした PDF を作る。文字は transcript() で入れる"""
+    path = c.root / (cfg.get("path") or "")
+    files = [path] if path.is_file() else sorted((f for f in path.glob("*") if f.suffix.lower() in IMAGES), key=natural) if cfg.get("path") else []
+    if not files:
+        die(f"資料 {sid} の画像がない: {path}")
+    pages = [(f, im) for f in files for im in frames(f)]
+    pages[0][1].save(dst / "doc.pdf", save_all=True, append_images=[im for _, im in pages[1:]], resolution=200, quality=90)
+    units = [{"n": i, "label": f"画像 {i}", "link": f"#page={i}", "head": f.name, "y": 0, "blocks": []} for i, (f, _) in enumerate(pages, 1)]
+    return units, {}, []
+
+
+def transcript(c, sid, units, warns):
+    """src/text_<名前>.md に書き起こした文字を、そのページの本文にする。直したあとの注意を返す"""
+    f = c.src / f"text_{sid}.md"
+    parts = re.split(r"^## +(\d+)[ \t]*$", f.read_text(encoding="utf-8"), flags=re.M) if f.exists() else [""]
+    got = {int(n): body for n, body in zip(parts[1::2], parts[2::2])}
+    if lost := [n for n in got if not 1 <= n <= len(units)]:
+        die(f"{f}: ない番号が書いてある: {lost}(1〜{len(units)})")
+    for n, body in got.items():
+        blocks, rows, head = [], [], ""
+        for line in [*map(str.strip, body.splitlines()), ""]:
+            if line.startswith("|"):
+                rows.append([x.strip() for x in line.strip("|").split("|")])
+                continue
+            if rows:
+                ruled = len(rows) > 1 and all(re.fullmatch(r":?-+:?", x) for x in rows[1])
+                blocks.append({"t": rows[:1] + rows[2:] if ruled else rows, "h": ruled})
+                rows = []
+            if line:
+                head = head or (line.lstrip("# ") if line.startswith("#") else "")
+                blocks.append({"p": re.sub(r"^#+ +", "", re.sub(r"^[-*] +", "・", line)), "y": 0})
+        units[n - 1] |= {"blocks": blocks, "head": head or units[n - 1]["head"]}
+    return [w for w in warns if not any(w.startswith((f"{n} ページは", f"{n} ページに")) for n in got)], got
+
+
 def pdf_image(c, cfg, page, dpi=200):
     """PDF の 1 ページを画像にする"""
     import pdfplumber
@@ -365,7 +418,11 @@ def ingest(c, sid):
     tmp = dst.with_name(f".{sid}.new")
     shutil.rmtree(tmp, ignore_errors=True)
     tmp.mkdir(parents=True)
-    units, figs, warns = {"pdf": ingest_pdf, "office": ingest_office, "web": ingest_web, "text": ingest_text}[cfg["type"]](c, sid, cfg, tmp)
+    units, figs, warns = {"pdf": ingest_pdf, "office": ingest_office, "image": ingest_image, "web": ingest_web, "text": ingest_text}[cfg["type"]](c, sid, cfg, tmp)
+    if kind == "pdf":
+        warns, done = transcript(c, sid, units, warns)
+        if cfg["type"] == "image" and (rest := [u["n"] for u in units if u["n"] not in done]):
+            warns.append(f"文字をまだ書き起こしていない画像: {', '.join(map(str, rest))}(src/text_{sid}.md に書いて、もう一度 ingest する。書き方は references/sources.md)")
     (tmp / "source.json").write_text(json.dumps({"id": sid, "type": kind, "units": units, "figs": figs}, ensure_ascii=False, indent=1), encoding="utf-8")
     # 原稿を書くときに読む、まとまりごとの本文
     for u in units:

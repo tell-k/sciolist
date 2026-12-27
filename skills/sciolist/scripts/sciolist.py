@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["pyyaml>=6", "pillow>=10", "pdfplumber>=0.11", "cryptography>=42", "playwright>=1.48", "numpy>=1.26", "fonttools>=4.47", "python-pptx>=1.0", "markdown-it-py>=3"]
+# dependencies = ["pyyaml>=6", "pillow>=10", "pdfplumber>=0.11", "cryptography>=42", "playwright>=1.48", "numpy>=1.26", "fonttools>=4.47", "python-pptx>=1.0", "markdown-it-py>=3", "pillow-heif>=0.18"]
 # ///
 """資料から、解説動画のシリーズと視聴ページを作る。
 

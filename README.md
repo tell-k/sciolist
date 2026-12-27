@@ -2,7 +2,7 @@
 
 English | [日本語](README.ja.md)
 
-An [Agent Skill](https://agentskills.io/) that turns source material (PDFs, PowerPoint, Word, Markdown, plain text, web pages) into a series of narrated explainer videos and a single page for watching, searching and taking notes. A *sciolist* is someone who pretends to know more than they do; to keep you from becoming one, every part of the page links back to the original source.
+An [Agent Skill](https://agentskills.io/) that turns source material (PDFs, PowerPoint, Word, Markdown, plain text, images, web pages) into a series of narrated explainer videos and a single page for watching, searching and taking notes. A *sciolist* is someone who pretends to know more than they do; to keep you from becoming one, every part of the page links back to the original source.
 
 - **Explainer videos**: 5–10 minutes per chapter, with the first page of the chapter, key-point slides, figures from the source, a recap, and a quiz with a 3-second countdown
 - **"How to use" and "read next" videos**: added first and last. Turn them off with `extras` in `course.yaml`
@@ -65,7 +65,7 @@ Videos include figures and page images from the source, and the page includes it
 
 ## Limitations
 
-- Reads PDFs and web pages only ([#9](https://github.com/tell-k/sciolist/issues/9))
+- Cannot read spreadsheets, video or audio
 - Cannot read web pages that require signing in
 
 ## License
