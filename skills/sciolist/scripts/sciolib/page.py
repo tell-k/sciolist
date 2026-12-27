@@ -151,8 +151,8 @@ def intro(c, cfg, chapters, videos, share):
     body = {
         "about": "",
         "videos": "ここに並ぶ動画は、資料を要約して解説したものです。正確な記述は原典を見てください。" + (f"「{esc(label)}」と付いた箇所は、資料ではなく解説側の補足です。" if label else ""),
-        "time": (f"<strong>全部見るのにかかる時間の目安:</strong> {len(videos)} 本で合計 {hm(total)}(1x)。1.2x で{hm(total / 1.2)}、1.5x で{hm(total / 1.5)}、2x で{hm(total / 2)}です。"
-                 + ("はじめは 1.2x で再生します。速度はヘッダーの「再生速度」でまとめて変えられます。" if on("rate") else "")) if videos else "<strong>全部見るのにかかる時間の目安:</strong> 動画ができると、ここに出ます。",
+        "time": (f"<strong>全部見るのにかかる時間の目安:</strong> {len(videos)} 本で合計 {hm(total)}(1x)。1.25x で{hm(total / 1.25)}、1.5x で{hm(total / 1.5)}、2x で{hm(total / 2)}です。"
+                 + ("はじめは 1.25x で再生します。速度はヘッダーの「再生速度」でまとめて変えられます。" if on("rate") else "")) if videos else "<strong>全部見るのにかかる時間の目安:</strong> 動画ができると、ここに出ます。",
         "search": ("<strong>検索:</strong> 右上の検索で、動画の文字起こし" + ("と原典の本文" if has_book else "") + "をまとめて探せます(Enter を押すと、すべての結果を一覧で表示します。空白で区切ると、すべての語を含むところだけに絞ります)。"
                    "文字起こしは各動画の下に折りたたんであり、ブラウザのページ内検索(Ctrl+F / ⌘F)で当たったところは自動で開きます。") if on("search") else "",
         "notes": ("<strong>感想の使い道:</strong> 「感想DL」で、全部の感想を 1 つの Markdown にして手元に保存できます。自分の AI に渡して、記録や深掘りに使う想定です"
