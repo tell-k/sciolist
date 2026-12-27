@@ -45,13 +45,14 @@ def digesta_dir():
     env = os.environ.get("DIGESTA")
     cands = [Path(env).expanduser()] if env else []
     home = Path.home()
-    reg = home / ".claude/plugins/installed_plugins.json"
+    claude = Path(os.environ.get("CLAUDE_CONFIG_DIR") or home / ".claude").expanduser()
+    reg = claude / "plugins/installed_plugins.json"
     if not env and reg.exists():
         for name, installs in json.loads(reg.read_text(encoding="utf-8")).get("plugins", {}).items():
             if name.split("@")[0] == "digesta":
                 cands += [Path(x["installPath"]) / "skills/digesta" for x in installs if x.get("installPath")]
     if not env:
-        cands += [home / ".claude/skills/digesta", home / ".agents/skills/digesta", home / ".codex/skills/digesta",
+        cands += [claude / "skills/digesta", home / ".agents/skills/digesta", home / ".codex/skills/digesta",
                   SKILL.parent / "digesta", SKILL.parents[2] / "digesta/skills/digesta"]  # 最後は、隣に clone したリポジトリ(--plugin-dir で使うとき)
     for c in cands:
         if (c / "scripts/digestlib/story.py").exists():  # storyboard が入った 0.18.0 以降
