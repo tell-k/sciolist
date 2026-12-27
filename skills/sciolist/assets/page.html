@@ -1272,9 +1272,8 @@
         if (!ev.target.closest("#search")) results.hidden = true;
       });
 
-      // 再生速度をすべての動画に一括で反映する(選んだ値だけを保存して次回も使う。選んでいなければ 1.25x、速度の欄がないページは 1x)
+      // 再生速度をすべての動画に一括で反映する(選んだ値だけを保存して次回も使う。選んでいなければ 1x。声の速さは動画の側で決めてある)
       const RATE_KEY = `${DATA.key}:rate`;
-      const DEFAULT_RATE = DATA.header.includes("rate") ? "1.25" : "1";
       const rateSelect = document.getElementById("rate");
       const applyRate = (rate) => {
         for (const { video } of sections) {
@@ -1283,12 +1282,12 @@
           video.playbackRate = rate;
         }
       };
-      const savedRate = localStorage.getItem(RATE_KEY) ?? DEFAULT_RATE;
+      const savedRate = localStorage.getItem(RATE_KEY) ?? "1";
       rateSelect.value = [...rateSelect.options].some(
         (o) => o.value === savedRate,
       )
         ? savedRate
-        : DEFAULT_RATE;
+        : "1";
       applyRate(Number(rateSelect.value));
       rateSelect.addEventListener("change", () => {
         applyRate(Number(rateSelect.value));

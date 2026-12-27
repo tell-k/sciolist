@@ -91,7 +91,7 @@ def cmd_check(a):
         for x in warns:
             print("  注意:", x)
         bad, total = bad + len(errs), total + sec
-    print(f"合計 {int(total // 60)}分{int(total % 60):02d}秒")
+    print(f"合計 {int(total // 60)}分{int(total % 60):02d}秒(ナレーション {text.speed(c):g} 倍速。1 分で約 {text.CPS * text.speed(c) * 60:.0f} 字)")
     return bad == 0
 
 

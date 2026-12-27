@@ -43,7 +43,7 @@ SK="<この SKILL.md があるフォルダの絶対パス>"   # Claude Code で�
 uv run "$SK/scripts/sciolist.py" <command> <教材> [options]
 ```
 
-`init` / `status` / `ingest` / `shot` / `preview` / `page` / `check` / `tts` / `build` / `read` / `howto` / `serve`。説明は引数なしの `--help`。uv、ffmpeg、digesta(0.18.0 以降)が要る。
+`init` / `status` / `ingest` / `shot` / `preview` / `page` / `check` / `tts` / `build` / `read` / `howto` / `serve`。説明は引数なしの `--help`。uv、ffmpeg、digesta(0.20.0 以降)が要る。
 
 ## 進め方
 
@@ -105,7 +105,7 @@ uv run "$SK/scripts/sciolist.py" <command> <教材> [options]
 | ページの構成、案内の文 | `course.yaml` の `page` | `page`(動画はそのまま) |
 | 並べ替え、改題、章の追加 | `course.yaml` の `chapters`。`n` は変えない | 並べ替えは `page`、題名は `build NN` |
 | 読み | `digesta.md` の用語集(全体)、`yomi`(その章だけ) | `build NN` |
-| 声、BGM の大きさ | `digesta.md` | `build` |
+| 声、読む速さ(`narration_speed`)、BGM の大きさ | `digesta.md` | `build`(速さと BGM だけなら、声は合成し直さない) |
 
 デザイン、構成、題材の変更は、頼まれた時点で了承とみなす。見せて決めたら、`approved` の日付を新しくする。
 

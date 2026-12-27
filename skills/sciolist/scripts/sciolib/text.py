@@ -6,7 +6,7 @@ import yaml
 from . import ingest
 from .common import ASSETS, die, frontmatter, plain
 
-CPS = 5.1  # ナレーションの速さの目安(字/秒)。実測(2,581 字で 8:57)に合わせた
+CPS = 5.1  # 等倍のナレーションの速さの目安(字/秒)。実測(2,581 字で 8:57)に合わせた
 COUNT = 4.7  # クイズのカウントダウン(ナレーションのないスライド)の長さ(秒)
 AZ = "ABCDEF"
 PROSE = {"say", "summary", "opening", "say_a", "say_q", "outro_say"}
@@ -155,6 +155,11 @@ def build(c, d, media=None):
 
 
 # ---------- 検査 ----------
+def speed(c):
+    """ナレーションを読む速さ(digesta の設定 narration_speed)"""
+    return float(frontmatter(c.root / "digesta.md").get("narration_speed", 1))
+
+
 def check(c, raw):
     """原稿の検査。(誤り, 注意, 字数, 見積もりの秒数, build() の結果か None) を返す"""
     e, w = [], []
@@ -243,7 +248,7 @@ def check(c, raw):
     got = build(c, d)
     narr = got[2]
     chars, slides = sum(map(len, narr.values())), sum(k.startswith("t") for k in narr)
-    sec = chars / CPS + slides * 0.75 + (len(narr) - slides) * 2.5 + len(d.get("quiz") or []) * COUNT
+    sec = chars / (CPS * speed(c)) + slides * 0.75 + (len(narr) - slides) * 2.5 + len(d.get("quiz") or []) * COUNT
     if sec > 660:
         w.append("10 分をだいぶ超えそう(目安。分けるか、削るかを考える)")
     return e, w, chars, sec, got

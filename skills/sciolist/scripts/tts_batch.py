@@ -7,7 +7,7 @@
 
 Gemini TTS は 1 日の呼び出し回数に上限がある(Tier 1 で 100 回)。digesta はスライド 1 枚につき 1 回呼ぶので、
 1 本(約 30 枚)で 30 回かかる。ここでは数枚ぶんの原稿を 1 回で合成し、ローカルの文字起こしで原稿と照らして
-切れ目を決め、digesta が使う場所(chNN/digest/work/narr/名前.wav)に置く。あとは digest.py video がそのまま使う。
+切れ目を決め、digesta が使う場所(chNN/digest/work/narr_raw/名前.wav)に置く。あとは digest.py video が、設定の速さ(narration_speed)にして使う。
 
   uv run tts_batch.py plan <chNN のフォルダ> …            呼び出し回数を数えるだけ(API は呼ばない)
   uv run tts_batch.py run <chNN のフォルダ> … --max N     合成して切り分ける(N は呼び出し回数の上限)
@@ -27,7 +27,7 @@ from digestlib import common as _common, narration as _narration  # noqa: E402
 
 # digesta の中で使う関数
 digest = SimpleNamespace(Ep=_common.Ep, fresh=_common.fresh, mark=_common.mark, dur_of=_common.dur_of,
-                         narr_key=_narration.narr_key, apply_yomi=_narration.apply_yomi, tts=_narration.tts)
+                         narr_key=_narration.narr_key, voice_ready=_narration.voice_ready, apply_yomi=_narration.apply_yomi, tts=_narration.tts)
 
 LIMIT = 800      # 1 回に合成する原稿の字数の目安
 EDGE = 0.30      # 切り分けた音声の前後に残す無音(秒)
@@ -113,11 +113,10 @@ def cut(src, a, b, dst):
 
 def groups_of(ep):
     cards, yomi = ep.narration()
-    nd = ep.work / "narr"; nd.mkdir(parents=True, exist_ok=True)
     need = []
     for name, text in cards.items():
         spoken = digest.apply_yomi(text, yomi)
-        if not digest.fresh(nd / f"{name}.wav", digest.narr_key(ep, spoken)):
+        if not digest.voice_ready(ep, name, spoken):
             need.append((name, spoken))
     out, cur = [], []
     for item in need:
@@ -169,7 +168,7 @@ def run(dirs, do, maxreq):
             if bad:
                 print(f"  {names[0]}〜{names[-1]}: 聞き取りが原稿と合わない({bad})。この組は 1 枚ずつの合成に任せる", flush=True); continue
             for (name, spoken), (a, b) in zip(g, segs):
-                dst = ep.work / "narr" / f"{name}.wav"
+                dst = ep.work / "narr_raw" / f"{name}.wav"; dst.parent.mkdir(exist_ok=True)
                 cut(wav, a, b, dst); digest.mark(dst, digest.narr_key(ep, spoken))
             print(f"  {names[0]}〜{names[-1]}: {len(g)} 枚、{digest.dur_of(wav):.1f}s、一致率の最小 {min(rate):.0%}", flush=True)
     return used
@@ -179,7 +178,8 @@ def selftest(path):
     """できている 1 枚ずつの音声をつないで切り分け、元の切れ目との差を見る"""
     ep = digest.Ep(path)
     cards, yomi = ep.narration()
-    items = [(k, digest.apply_yomi(v, yomi)) for k, v in cards.items() if (ep.work / "narr" / f"{k}.wav").exists()]
+    src = next(x for x in (ep.work / "narr_raw", ep.work / "narr") if x.exists())  # 合成したままの声
+    items = [(k, digest.apply_yomi(v, yomi)) for k, v in cards.items() if (src / f"{k}.wav").exists()]
     out, cur = [], []
     for item in items:
         if cur and sum(len(t) for _, t in cur) + len(item[1]) > LIMIT:
@@ -190,12 +190,12 @@ def selftest(path):
     worst = 0.0
     for gi, g in enumerate(out):
         lst = tmp / f"g{gi}.txt"
-        lst.write_text("".join(f"file '{ep.work / 'narr' / (k + '.wav')}'\n" for k, _ in g), encoding="utf-8")
+        lst.write_text("".join(f"file '{src / (k + '.wav')}'\n" for k, _ in g), encoding="utf-8")
         wav = tmp / f"g{gi}.wav"
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(lst), "-c", "copy", str(wav)], check=True)
         truth, t = [], 0.0
         for k, _ in g[:-1]:
-            t += digest.dur_of(ep.work / "narr" / f"{k}.wav"); truth.append(t)
+            t += digest.dur_of(src / f"{k}.wav"); truth.append(t)
         try:
             segs, rate = split(wav, [x for _, x in g])
         except ValueError as e:
