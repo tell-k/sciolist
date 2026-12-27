@@ -23,7 +23,6 @@
   .head { position:absolute; left:96px; right:96px; top:56px; height:64px; display:flex; align-items:center; gap:22px; }
   .head .k { font-size:22px; color:#fff; background:{{accent}}; letter-spacing:.18em; font-weight:700; padding:6px 22px 6px 26px; border-radius:{{r1}}px; }
   .head .t { font-size:30px; font-weight:700; }
-  .foot { position:absolute; left:96px; right:96px; bottom:44px; display:flex; justify-content:space-between; font-size:24px; color:{{faint}}; }
   .panel { background:#ffffff; color:{{ink}}; border-radius:{{r2}}px; border:1px solid {{line}}; }
   .n { border-radius:50%; color:#fff; display:flex; align-items:center; justify-content:center; font-weight:700; flex:none; }
 
@@ -110,7 +109,6 @@
   // 背景の飾り
   const deco = () => `<div class="rule in" style="top:0"></div>`;
   const head = (k, t, c) => `<div class="head in"><span class="k" style="${c ? "background:" + c : ""}">${k}</span><span class="t">${t || ""}</span></div>`;
-  const foot = `<div class="foot in" style="--d:.2s"><span>${EP.series || ""}</span><span>${EP.label} ${EP.number || ""} ${EP.badge}</span></div>`;
   const P = (c) => PAL[c] || PAL.blue;
 
   if (id === "opening") {
@@ -131,7 +129,7 @@
         ${ch.who ? `<div class="who up" style="--d:.4s;background:${pal.tint};color:${pal.hex}">${ch.who}</div>` : ""}
         <div class="ttl up" style="--d:.5s">${ch.title}</div>
         <div class="sub up" style="--d:.8s">${ch.sub_card || ch.sub || ""}</div>
-      </div>` + foot;
+      </div>`;
   }
   if (id === "recap") {
     const items = (ch.recap || []).slice(0, 3), step = Math.max(1.4, ND * 0.26);
@@ -142,7 +140,7 @@
         <span class="n" style="background:${pal.hex}">${i + 1}</span>
         <i data-ico="${r.icon}" data-s="84" data-c="${ch.color}"></i>
         <div class="tx">${r.text}<small>${r.sub || ""}</small></div>
-      </div>`).join("") + `</div>` + foot;
+      </div>`).join("") + `</div>`;
   }
   if (id === "ending") {
     const e = EP.ending || {};

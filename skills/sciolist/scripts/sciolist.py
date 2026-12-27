@@ -14,12 +14,16 @@ usage: uv run sciolist.py <command> <教材のフォルダ> [options]
   preview  スライドのデザインの見本を 1 枚に並べる(音声は作らない)        [--name 名前] [--set accent=#a8326f …]
   page     視聴と感想のページを作る                                        [--draft] [--share]
   check    原稿(src/chNN.yaml)の検査と、尺の見積もり                      [番号 …]
+  tts      音声合成(Gemini)の呼び出し回数を数える。API は呼ばない          [番号 …]
+  build    動画を作り、output/ に並べて、視聴ページも作り直す               [番号 …] [--max-calls 20]
+  read     合成した声の読みを原稿と比べる(Gemini を 1 本に 1 回ほど呼ぶ)   [番号 …]
+  serve    視聴ページを、同じ Wi-Fi のスマホで開けるようにする              [--port 8765]
 """
-import argparse, secrets, sys
+import argparse, os, secrets, sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from sciolib import design, ingest, page, text  # noqa: E402
+from sciolib import build, design, ingest, page, text  # noqa: E402
 from sciolib.common import ASSETS, GATES, Course, die, digesta_dir, frontmatter  # noqa: E402
 
 
@@ -103,7 +107,21 @@ def cmd_page(a):
     page.make(Course(a.course), a.draft, a.share)
 
 
+def cmd_tts(a):
+    c = Course(a.course)
+    ds = c.written(a.nums)
+    build.write(c, ds)
+    print(f"呼び出しの見込み: {build.tts(c, ds)['calls']} 回" + ("" if (c.root / "bgm.wav").exists() else "(ほかに BGM で 1 回)"))
+
+
+def cmd_serve(a):
+    root, script = Course(a.course).root, Path(__file__).parent / "sciolib/serve.py"
+    exe = "/usr/bin/python3" if sys.platform == "darwin" else sys.executable
+    os.execv(exe, [exe, str(script), str(root), str(a.port), *([a.host] if a.host else [])])
+
+
 def main():
+    sys.stdout.reconfigure(line_buffering=True)  # 裏で動かしても、進みがすぐ見えるように
     p = argparse.ArgumentParser(usage=__doc__, add_help=False)
     p.add_argument("-h", "--help", action="help")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -127,6 +145,14 @@ def main():
     s.add_argument("--draft", action="store_true", help="動画がまだない章も並べて、構成を確かめる")
     s.add_argument("--share", action="store_true", help="原典の本文を抜き、原典へのリンクを公開されている URL にした版を作る")
     add("check", cmd_check).add_argument("nums", nargs="*")
+    add("tts", cmd_tts).add_argument("nums", nargs="*")
+    s = add("build", lambda a: build.build(Course(a.course), a.nums, a.max_calls))
+    s.add_argument("nums", nargs="*")
+    s.add_argument("--max-calls", type=int, default=20, help="この実行で音声合成を呼ぶ回数の上限")
+    add("read", lambda a: build.readcheck(Course(a.course), a.nums)).add_argument("nums", nargs="*")
+    s = add("serve", cmd_serve)
+    s.add_argument("--port", type=int, default=8765)
+    s.add_argument("--host", help="待ち受けるアドレス。省くと Wi-Fi のアドレス")
     a = p.parse_args()
     if a.fn(a) is False:
         sys.exit(1)
