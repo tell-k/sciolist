@@ -1,11 +1,12 @@
-"""視聴と感想のページ(output/視聴と感想.html)を、設定(course.yaml の page)とデータから作る"""
+"""視聴と感想のページ(output/index.html)を、設定(course.yaml の page)とデータから作る"""
 import html, json, os, re, shutil, subprocess
 from urllib.parse import quote
 
 from . import ingest, text
 from .common import ASSETS, die, plain
 
-NAME = "視聴と感想.html"
+NAME = "index.html"
+OLD_NAME = "視聴と感想.html"  # 0.4.2 まで
 HEADER = ("progress", "rate", "autonext", "export", "search")
 INTRO = ("about", "videos", "time", "search", "notes", "rights", "links")
 CHAPTER = ("summary", "video", "note", "extra", "scripts")
@@ -204,6 +205,8 @@ def make(c, draft=False, share=False, to=None):
         return to, data
     dst.write_text(page, encoding="utf-8")
     print(f"視聴ページ: {len(chs)} 章、動画 {len(videos)} 本" + (f"({hm(sum(map(dur, videos)))})" if videos else "") + f"、場面 {sum(len(x['video']) for x in chs)}、原典の本文 {sum(len(x['book']) for x in chs)} か所 → {dst}")
+    if dst.name == NAME and (c.out / OLD_NAME).exists():
+        print(f"注意: output/ に、前の名前のページ({OLD_NAME})が残っている。感想を書いてあれば「感想DL」で保存してから消す(消してよいかはユーザーに尋ねる)")
     known = {c.video_name(d) for d in c.chapters}
     if stale := sorted(f.name for f in c.out.glob("*.mp4") if f.name not in known):
         print("注意: output/ に、いまの章立てにない動画がある(消してよいかはユーザーに尋ねる): " + "、".join(stale))

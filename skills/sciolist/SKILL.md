@@ -32,7 +32,7 @@ argument-hint: "<教材のフォルダ> [資料のファイル、フォルダ、
 ├── bgm.wav            全部の動画で使う曲(最初のビルドで作る)
 ├── page.css           視聴ページの見た目の追加(任意)
 ├── styles/、chNN/、work/   自動で作る
-└── output/            動画と 視聴と感想.html
+└── output/            動画と index.html(視聴と感想のページ)
 ```
 
 `course.yaml`、`digesta.md`、`src/` は、ユーザーが手で直している前提で扱う。頼まれていない所を書き換えない。
