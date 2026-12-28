@@ -1,5 +1,6 @@
 """視聴と感想のページ(output/index.html)を、設定(course.yaml の page)とデータから作る"""
 import html, json, os, re, shutil, subprocess
+from pathlib import Path
 from urllib.parse import quote
 
 from . import ingest, text
@@ -80,6 +81,20 @@ def scenes(c, raw, has_video):
     return [{"h": heads.get(k, k), "t": tm.get(k), "s": narr[k]} for k in names]
 
 
+def source_names(c):
+    """output/ に置く原典の名前。渡された PDF は名前を変えない(同じ名前の 2 つ目からは、頭に資料の名前を付ける)"""
+    out, used = {}, set()
+    for sid, cfg in c.sources.items():
+        if cfg.get("type") == "web":
+            continue
+        name = Path(cfg["path"]).name if cfg["type"] == "pdf" else f"原典_{sid}." + ("pdf" if ingest.form(cfg) == "pdf" else "html")
+        if name.lower() in used:
+            name = f"{sid}_{name}"
+        used.add(name.lower())
+        out[sid] = name
+    return out
+
+
 def source_link(c, sid, unit, share):
     """原典の該当箇所へのリンク。手元のファイルがあればそれを、人に渡す版では公開されている URL を開く"""
     cfg = c.sources[sid]
@@ -87,20 +102,19 @@ def source_link(c, sid, unit, share):
         return unit["link"]
     if share:
         return cfg["url"] + unit["link"] if str(cfg.get("url", "")).lower().split("?")[0].endswith(".pdf") else ""
-    return quote(f"原典_{sid}." + ("pdf" if ingest.form(cfg) == "pdf" else "html")) + unit["link"]
+    return quote(source_names(c)[sid]) + unit["link"]
 
 
 def link_sources(c):
-    for sid, cfg in c.sources.items():
-        if cfg.get("type") != "web":
-            if ingest.form(cfg) == "pdf":
-                dst, src = c.out / f"原典_{sid}.pdf", c.root / ingest.paged(c, sid)["path"]
-            else:
-                dst, src = c.out / f"原典_{sid}.html", ingest.folder(c, sid) / "doc.html"
-            if dst.is_symlink():
-                dst.unlink()
-            if not dst.exists():
-                dst.symlink_to(os.path.relpath(src, c.out))
+    for sid, name in source_names(c).items():
+        cfg, dst, old = c.sources[sid], c.out / name, c.out / f"原典_{sid}.pdf"
+        src = c.root / ingest.paged(c, sid)["path"] if ingest.form(cfg) == "pdf" else ingest.folder(c, sid) / "doc.html"
+        if dst.is_symlink():
+            dst.unlink()
+        if not dst.exists():
+            dst.symlink_to(os.path.relpath(src, c.out))
+        if old != dst and old.is_symlink():  # 0.5.0 までの名前
+            old.unlink()
 
 
 def publish(c, d):

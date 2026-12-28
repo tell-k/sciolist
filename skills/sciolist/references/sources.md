@@ -9,7 +9,7 @@ sciolist.py add <教材> guide.pdf 研修.pptx https://example.com/article
 sciolist.py add <教材> ~/資料フォルダ
 ```
 
-`add` は、種類を見分けて `sources/` に写し、`course.yaml` の `sources` に書く内容を出す。**元のファイルは動かさない。`course.yaml` は書き換えない**ので、出た内容を写して、`title`、`cite`、`terms` を埋める。
+`add` は、種類を見分けて `sources/` に写し、`course.yaml` の `sources` に書く内容を出す。**元のファイルは動かさず、写したものも名前と中身を変えない。`course.yaml` は書き換えない**ので、出た内容を写して、`title`、`cite`、`terms` を埋める。
 
 - 文書は、1 つのファイルが 1 つの資料になる。
 - 画像は、いくつ渡されても、まとめて 1 つの資料になる。ファイル名の順に並ぶ(`2.png` は `10.png` より前)。別々の資料にするなら、`sources` を分けて、`path` に画像を 1 枚ずつ書く。
