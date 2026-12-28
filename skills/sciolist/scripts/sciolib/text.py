@@ -12,6 +12,7 @@ AZ = "ABCDEF"
 PROSE = {"say", "summary", "opening", "say_a", "say_q", "outro_say"}
 COLORS = ("blue", "teal", "orange", "coral", "green", "magenta", "sky", "navy", "yellow", "purple")
 LAYOUTS = ("flow", "table")
+EXTRA = "原典にはない紹介"
 
 
 def unfold(o, key=None):
@@ -25,15 +26,24 @@ def unfold(o, key=None):
     return o
 
 
+def tag(c, x):
+    """スライドの左上に出す札。apply は置き換え、ref と extra は「次に読むもの」で、原典が紹介したものかどうか"""
+    if x.get("apply"):
+        return c.apply.get("label") or "置き換えて考えると"
+    if x.get("ref"):
+        return f"原典 {'p.' if isinstance(x['ref'], int) else ''}{x['ref']}"
+    return EXTRA if x.get("extra") else None
+
+
 def prepare(c, d):
-    """原稿を、設定に合わせて組み替える。置き換えのスライド(apply: true)に札を付けるか、none なら外す"""
+    """原稿を、設定に合わせて組み替える。スライドに札を付ける。置き換えのスライド(apply: true)は、none なら外す"""
     d = unfold(d)
     on = c.apply.get("mode") != "none"
     secs = []
     for s in d.get("sections") or []:
         tps = []
         for t in s.get("topics") or []:
-            sl = [{**{k: v for k, v in x.items() if k != "apply"}, **({"label": c.apply.get("label") or "置き換えて考えると"} if x.get("apply") else {})}
+            sl = [{**{k: v for k, v in x.items() if k not in ("apply", "ref", "extra")}, **({"label": tag(c, x)} if tag(c, x) else {})}
                   for x in t.get("slides") or [] if on or not x.get("apply")]
             if sl:
                 tps.append({**t, "slides": sl})
@@ -189,6 +199,10 @@ def check(c, raw):
                     e.append(f"{at}に say のないスライドがある")
                 elif len(x["say"]) > 190:
                     w.append(f"{at}の say が長い({len(x['say'])} 字、190 字まで): {x['say'][:16]}…")
+                if raw["kind"] == "next" and sum(map(bool, (x.get("ref"), x.get("extra"), x.get("apply")))) != 1:
+                    e.append(f"{at}: 紹介するものが原典のどこに載っているかを ref に書く(例 ref: p.42)。ユーザーが求めて足した、原典にないものは extra: true。1 枚にどちらか 1 つ")
+                elif raw["kind"] != "next" and (x.get("ref") or x.get("extra")):
+                    e.append(f"{at}: ref と extra を書けるのは「次に読むもの」(kind: next)だけ")
                 if x.get("label"):
                     w.append(f"{at}: 置き換えの札は label でなく apply: true と書く(文言は course.yaml の apply.label から入る)")
                 if len(plain(x.get("heading"))) > 24:
@@ -207,6 +221,8 @@ def check(c, raw):
                     if len(pts) > 4:
                         w.append(f"{at}の points が {len(pts)} 個(4 個まで)")
                     w += [f"{at}の point が長い({len(plain(p))} 字、34 字まで): {plain(p)}" for p in pts if len(plain(p)) > 34]
+    if raw["kind"] == "next":
+        w += [f"page_html の一覧に「原典 p.…」か「{EXTRA}」がない: {plain(x)[:30]}" for x in re.findall(r"<li>(.*?)</li>", raw.get("page_html") or "", re.S) if "原典" not in plain(re.sub(r"<a\b.*?</a>", "", x, flags=re.S))]
     if marked and mode not in ("add", "none"):
         e.append("置き換えのスライド(apply: true)があるが、course.yaml の apply がまだ決まっていない。ユーザーに尋ねる")
     if mode == "add" and not c.apply.get("label"):
