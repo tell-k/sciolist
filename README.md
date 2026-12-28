@@ -61,7 +61,7 @@ Pass one source, several, or a whole folder.
 
 ## Rights to the source
 
-Videos include figures and page images from the source, and the page includes its text. What is allowed for personal study and for distribution differs, so check the terms of the source. `page --share` creates a page without the source text.
+Videos include figures and page images from the source, and the page includes its text. What is allowed for personal study and for distribution differs, so check the terms of the source. A page without the source text is not created by default. Ask for it when you need one (`page --share`).
 
 ## Limitations
 
