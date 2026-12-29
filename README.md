@@ -10,6 +10,31 @@ An [Agent Skill](https://agentskills.io/) that turns source material (PDFs, Powe
 
 > **Note:** sciolist produces Japanese material. The skill instructions, narration, page text and script messages are in Japanese. The source itself may be in English.
 
+## Architecture
+
+![Architecture diagram. The numbers follow the flow from source material to videos and the viewing page](docs/img/architecture.svg)
+
+The numbers follow the flow from handing over the source material to getting the videos and the viewing page.
+
+| No. | Flow | What happens |
+|---|---|---|
+| 1 | You → agent | Hand over the material and ask for explainer videos |
+| 2 | Source material → import | `add` copies it into `sources/`; `ingest` extracts text, figures and headings. The original files are not changed |
+| 3 | Import → agent | The agent reads the extracted text and figures |
+| 4 | Agent ⇄ you | Application, outline, design and page layout are proposed for your approval |
+| 5 | Agent → source texts | Decisions go into `course.yaml`, chapter scripts into `src/chNN.yaml` |
+| 6 | Source texts → check and build | `check` finds errors and estimates the length; `build` makes the videos. `build` does not run until everything is approved |
+| 7 | Check and build ⇄ digesta | Chapter scripts and slides go in, videos come out |
+| 8 | digesta ⇄ Gemini API | The narration script and the music prompt are sent, audio comes back |
+| 9 | Check and build → output | Videos and the viewing page (`index.html`) are placed in `output/` |
+| 10 | Output → agent | The agent checks the readings, the picture and the links to the source, then reports |
+
+Reading the diagram:
+
+- Only the narration script, the music prompt, and the synthesized narration (to check its readings) go to the Gemini API. The source files are not sent there. What the agent reads does go to that agent's model provider.
+- Step 8 runs only with `external_api: allow`. With `deny`, macOS voices are used and there is no music.
+- The dashed line is for later changes. Edit the texts and rebuild, and only the changed parts are redone. You can also ask the agent to make the edits.
+
 ## What it asks before building
 
 Some choices depend on the material and the audience, so sciolist asks instead of assuming. Speech synthesis and video builds do not start until all four are approved, and each can be changed later.
