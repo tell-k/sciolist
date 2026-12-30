@@ -1,4 +1,5 @@
 """視聴と感想のページ(output/index.html)を、設定(course.yaml の page)とデータから作る"""
+
 import html, json, os, re, shutil, subprocess
 from pathlib import Path
 from urllib.parse import quote
@@ -12,9 +13,18 @@ HEADER = ("progress", "rate", "autonext", "export", "search")
 INTRO = ("about", "videos", "time", "search", "notes", "rights", "links")
 CHAPTER = ("summary", "video", "note", "extra", "scripts")
 DEFAULTS = {
-    "title": "", "accent": "", "bg": "#f6f8fa", "width": 1280,
-    "header": list(HEADER), "intro": list(INTRO), "chapter": ["video", "note", "extra", "scripts"], "scripts": ["video", "book"],
-    "toc": "flat", "toc_open": True, "note_placeholder": "感想・気づき・疑問など", "texts": {},
+    "title": "",
+    "accent": "",
+    "bg": "#f6f8fa",
+    "width": 1280,
+    "header": list(HEADER),
+    "intro": list(INTRO),
+    "chapter": ["video", "note", "extra", "scripts"],
+    "scripts": ["video", "book"],
+    "toc": "flat",
+    "toc_open": True,
+    "note_placeholder": "感想・気づき・疑問など",
+    "texts": {},
 }
 
 
@@ -27,9 +37,16 @@ def config(c):
     if unknown := set(cfg) - set(DEFAULTS):
         die(f"page に知らない項目がある: {', '.join(sorted(unknown))}({' / '.join(DEFAULTS)})")
     cfg = {**DEFAULTS, **cfg}
-    for key, ok in (("header", HEADER), ("intro", INTRO), ("chapter", CHAPTER), ("scripts", ("video", "book"))):
+    for key, ok in (
+        ("header", HEADER),
+        ("intro", INTRO),
+        ("chapter", CHAPTER),
+        ("scripts", ("video", "book")),
+    ):
         if bad := set(cfg[key] or []) - set(ok):
-            die(f"page の {key} に知らない名前がある: {', '.join(map(str, sorted(bad)))}({' / '.join(ok)})")
+            die(
+                f"page の {key} に知らない名前がある: {', '.join(map(str, sorted(bad)))}({' / '.join(ok)})"
+            )
         cfg[key] = list(cfg[key] or [])
     if cfg["toc"] not in ("flat", "part"):
         die("page の toc は flat か part")
@@ -43,8 +60,23 @@ def config(c):
 
 
 def dur(f):
-    return float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(f)],
-                                capture_output=True, text=True, check=True).stdout)
+    return float(
+        subprocess.run(
+            [
+                "ffprobe",
+                "-v",
+                "error",
+                "-show_entries",
+                "format=duration",
+                "-of",
+                "csv=p=0",
+                str(f),
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+    )
 
 
 def hm(sec):
@@ -57,9 +89,13 @@ def times(c, d):
     f, t = c.ch(d) / "digest/work/timeline.txt", {}
     if not f.exists():
         return t
-    for mm, ss, name in re.findall(r"^\s*(\d+):([\d.]+)\s+(\S+)", f.read_text(encoding="utf-8"), re.M):
+    for mm, ss, name in re.findall(
+        r"^\s*(\d+):([\d.]+)\s+(\S+)", f.read_text(encoding="utf-8"), re.M
+    ):
         m = re.fullmatch(r"t(\d+?)(\d)_(\d+)", name)
-        t[f"t{m[1]}-{int(m[2]) + 1}.{int(m[3]) + 1}" if m else name.removeprefix("c_")] = round(int(mm) * 60 + float(ss), 2)
+        t[f"t{m[1]}-{int(m[2]) + 1}.{int(m[3]) + 1}" if m else name.removeprefix("c_")] = round(
+            int(mm) * 60 + float(ss), 2
+        )
     return t
 
 
@@ -67,13 +103,19 @@ def scenes(c, raw, has_video):
     """動画の文字起こし(ナレーションの原稿) [{h: 見出し, t: 秒, s: 文}]"""
     d = text.prepare(c, raw)
     _, cuts, narr = text.build(c, d)
-    heads = {"opening": "オープニング", "outro": "締め", f"ch{len(d['sections']) + 1}": "理解度クイズ"}
+    heads = {
+        "opening": "オープニング",
+        "outro": "締め",
+        f"ch{len(d['sections']) + 1}": "理解度クイズ",
+    }
     for i, s in enumerate(d["sections"], 1):
         heads |= {f"ch{i}": s["title"], f"recap{i}": "重要ポイントのおさらい"}
     for x in cuts:
         for t, tp in enumerate(x["topics"], 1):
             for k, sl in enumerate(tp["slides"], 1):
-                heads[f"t{x['chapter']}-{t}.{k}"] = plain(sl.get("heading") or sl.get("label") or tp["title"]) + ("の正解" if sl.get("layout") == "answer" else "")
+                heads[f"t{x['chapter']}-{t}.{k}"] = plain(
+                    sl.get("heading") or sl.get("label") or tp["title"]
+                ) + ("の正解" if sl.get("layout") == "answer" else "")
     tm = times(c, d) if has_video else {}
     if has_video and (lost := [k for k in narr if k not in tm]):
         print(f"注意: ch{d['n']:02d} の時刻が分からない場面: {', '.join(lost)}")
@@ -87,7 +129,11 @@ def source_names(c):
     for sid, cfg in c.sources.items():
         if cfg.get("type") == "web":
             continue
-        name = Path(cfg["path"]).name if cfg["type"] == "pdf" else f"原典_{sid}." + ("pdf" if ingest.form(cfg) == "pdf" else "html")
+        name = (
+            Path(cfg["path"]).name
+            if cfg["type"] == "pdf"
+            else f"原典_{sid}." + ("pdf" if ingest.form(cfg) == "pdf" else "html")
+        )
         if name.lower() in used:
             name = f"{sid}_{name}"
         used.add(name.lower())
@@ -101,14 +147,22 @@ def source_link(c, sid, unit, share):
     if cfg["type"] == "web":
         return unit["link"]
     if share:
-        return cfg["url"] + unit["link"] if str(cfg.get("url", "")).lower().split("?")[0].endswith(".pdf") else ""
+        return (
+            cfg["url"] + unit["link"]
+            if str(cfg.get("url", "")).lower().split("?")[0].endswith(".pdf")
+            else ""
+        )
     return quote(source_names(c)[sid]) + unit["link"]
 
 
 def link_sources(c):
     for sid, name in source_names(c).items():
         cfg, dst, old = c.sources[sid], c.out / name, c.out / f"原典_{sid}.pdf"
-        src = c.root / ingest.paged(c, sid)["path"] if ingest.form(cfg) == "pdf" else ingest.folder(c, sid) / "doc.html"
+        src = (
+            c.root / ingest.paged(c, sid)["path"]
+            if ingest.form(cfg) == "pdf"
+            else ingest.folder(c, sid) / "doc.html"
+        )
         if dst.is_symlink():
             dst.unlink()
         if not dst.exists():
@@ -122,7 +176,9 @@ def publish(c, d):
     src, dst = c.ch(d) / "digest/work/final.mp4", c.out / c.video_name(d)
     if not src.exists():
         return
-    same = lambda f: (f.stat().st_size, f.stat().st_mtime_ns) == (src.stat().st_size, src.stat().st_mtime_ns)
+    same = lambda f: (
+        (f.stat().st_size, f.stat().st_mtime_ns) == (src.stat().st_size, src.stat().st_mtime_ns)
+    )
     old = [f for f in c.out.glob("*.mp4") if f != dst and same(f)]
     if dst.exists() and same(dst):
         for f in old:  # 中身が同じ写し。もとは final.mp4 にある
@@ -139,8 +195,17 @@ def chapter(c, cfg, d, share, videos):
     if file:
         videos.append(c.out / file)
     ready = d["written"] and text.check(c, d)[4]
-    got = {"id": f"ch{d['n']:02d}", "title": f"{d['label']} {plain(d['title'])}", "file": file, "part": d.get("part") or "", "html": d.get("page_html") or "",
-           "summary": " ".join(str(d.get("gist") or text.unfold(d).get("summary") or "").split()), "source": [], "book": [], "video": scenes(c, d, bool(file)) if ready else []}
+    got = {
+        "id": f"ch{d['n']:02d}",
+        "title": f"{d['label']} {plain(d['title'])}",
+        "file": file,
+        "part": d.get("part") or "",
+        "html": d.get("page_html") or "",
+        "summary": " ".join(str(d.get("gist") or text.unfold(d).get("summary") or "").split()),
+        "source": [],
+        "book": [],
+        "video": scenes(c, d, bool(file)) if ready else [],
+    }
     for i, s in enumerate(d["source"]):
         f = ingest.folder(c, s["id"]) / "source.json"
         if not f.exists():
@@ -151,11 +216,25 @@ def chapter(c, cfg, d, share, videos):
         u, src = spans[0]["unit"], c.sources[s["id"]]
         if link := source_link(c, s["id"], u, share):
             place = f"PDF {u['n']}ページ" if src["type"] == "pdf" else u["label"][:16]
-            got["source"].append({"link": link, "label": f"原典を開く({place})" if len(d["source"]) == 1 else f"{src.get('title') or s['id']}({place})"})
+            got["source"].append(
+                {
+                    "link": link,
+                    "label": f"原典を開く({place})"
+                    if len(d["source"]) == 1
+                    else f"{src.get('title') or s['id']}({place})",
+                }
+            )
         if src.get("embed_text", True) and not share and "book" in cfg["scripts"]:
             many = len(c.sources) > 1
-            got["book"] += [{"page": (f"{src.get('title') or s['id']}: " if many else "") + x["unit"]["label"], "link": source_link(c, s["id"], x["unit"], share),
-                             "ps": [b.get("p") or {"t": b["t"], "h": b["h"]} for b in x["unit"]["blocks"]]} for x in spans]
+            got["book"] += [
+                {
+                    "page": (f"{src.get('title') or s['id']}: " if many else "")
+                    + x["unit"]["label"],
+                    "link": source_link(c, s["id"], x["unit"], share),
+                    "ps": [b.get("p") or {"t": b["t"], "h": b["h"]} for b in x["unit"]["blocks"]],
+                }
+                for x in spans
+            ]
     return got
 
 
@@ -168,17 +247,43 @@ def intro(c, cfg, chapters, videos, share):
     howto = next((x for x, d in zip(chapters, c.chapters) if d["kind"] == "howto"), None)
     body = {
         "about": "",
-        "videos": "ここに並ぶ動画は、資料を要約して解説したものです。正確な記述は原典を見てください。" + (f"「{esc(label)}」と付いた箇所は、資料ではなく解説側の補足です。" if label else ""),
-        "time": (f"<strong>全部見るのにかかる時間の目安:</strong> {len(videos)} 本で合計 {hm(total)}(1x)。1.25x で{hm(total / 1.25)}、1.5x で{hm(total / 1.5)}、2x で{hm(total / 2)}です。"
-                 + ("速度はヘッダーの「再生速度」でまとめて変えられます。" if on("rate") else "")) if videos else "<strong>全部見るのにかかる時間の目安:</strong> 動画ができると、ここに出ます。",
-        "search": ("<strong>検索:</strong> 右上の検索で、動画の文字起こし" + ("と原典の本文" if has_book else "") + "をまとめて探せます(Enter を押すと、すべての結果を一覧で表示します。空白で区切ると、すべての語を含むところだけに絞ります)。"
-                   "文字起こしは各動画の下に折りたたんであり、ブラウザのページ内検索(Ctrl+F / ⌘F)で当たったところは自動で開きます。") if on("search") else "",
-        "notes": ("<strong>感想の使い道:</strong> 「感想DL」で、全部の感想を 1 つの Markdown にして手元に保存できます。自分の AI に渡して、記録や深掘りに使う想定です"
-                  + (f"(頼みかたの例は「{esc(howto['title'])}」の動画の下)" if howto and howto["html"] else "") + "。感想と視聴の記録はこのブラウザの中にだけ残ります。") if on("export") else "",
-        "rights": "<strong>取り扱い:</strong> このページは原典の本文を含みます。人に渡すときは、資料の利用条件を確かめてください。" if has_book else "",
+        "videos": "ここに並ぶ動画は、資料を要約して解説したものです。正確な記述は原典を見てください。"
+        + (f"「{esc(label)}」と付いた箇所は、資料ではなく解説側の補足です。" if label else ""),
+        "time": (
+            f"<strong>全部見るのにかかる時間の目安:</strong> {len(videos)} 本で合計 {hm(total)}(1x)。1.25x で{hm(total / 1.25)}、1.5x で{hm(total / 1.5)}、2x で{hm(total / 2)}です。"
+            + ("速度はヘッダーの「再生速度」でまとめて変えられます。" if on("rate") else "")
+        )
+        if videos
+        else "<strong>全部見るのにかかる時間の目安:</strong> 動画ができると、ここに出ます。",
+        "search": (
+            "<strong>検索:</strong> 右上の検索で、動画の文字起こし"
+            + ("と原典の本文" if has_book else "")
+            + "をまとめて探せます(Enter を押すと、すべての結果を一覧で表示します。空白で区切ると、すべての語を含むところだけに絞ります)。"
+            "文字起こしは各動画の下に折りたたんであり、ブラウザのページ内検索(Ctrl+F / ⌘F)で当たったところは自動で開きます。"
+        )
+        if on("search")
+        else "",
+        "notes": (
+            "<strong>感想の使い道:</strong> 「感想DL」で、全部の感想を 1 つの Markdown にして手元に保存できます。自分の AI に渡して、記録や深掘りに使う想定です"
+            + (
+                f"(頼みかたの例は「{esc(howto['title'])}」の動画の下)"
+                if howto and howto["html"]
+                else ""
+            )
+            + "。感想と視聴の記録はこのブラウザの中にだけ残ります。"
+        )
+        if on("export")
+        else "",
+        "rights": "<strong>取り扱い:</strong> このページは原典の本文を含みます。人に渡すときは、資料の利用条件を確かめてください。"
+        if has_book
+        else "",
         "links": "",
     }
-    links = "".join(f'<li><a href="{esc(s["url"])}" target="_blank" rel="noopener">{esc(s.get("title") or k)}</a></li>' for k, s in c.sources.items() if s.get("url"))
+    links = "".join(
+        f'<li><a href="{esc(s["url"])}" target="_blank" rel="noopener">{esc(s.get("title") or k)}</a></li>'
+        for k, s in c.sources.items()
+        if s.get("url")
+    )
     out = []
     for k in cfg["intro"]:
         t = cfg["texts"].get(k, body[k])
@@ -205,23 +310,56 @@ def make(c, draft=False, share=False, to=None):
     if not share:
         link_sources(c)
     if not to and not cfg["texts"].get("about") and "about" in cfg["intro"]:
-        print("注意: 資料の説明がない(course.yaml の page.texts.about に、誰がいつ出した何の資料かを書く)")
-    data = {"title": c.title, "key": c.cfg.get("key") or c.root.name, "chapters": chs, "header": cfg["header"], "chapter": cfg["chapter"], "scripts": cfg["scripts"],
-            "toc": cfg["toc"], "toc_open": bool(cfg["toc_open"]), "placeholder": cfg["note_placeholder"]}
+        print(
+            "注意: 資料の説明がない(course.yaml の page.texts.about に、誰がいつ出した何の資料かを書く)"
+        )
+    data = {
+        "title": c.title,
+        "key": c.cfg.get("key") or c.root.name,
+        "chapters": chs,
+        "header": cfg["header"],
+        "chapter": cfg["chapter"],
+        "scripts": cfg["scripts"],
+        "toc": cfg["toc"],
+        "toc_open": bool(cfg["toc_open"]),
+        "placeholder": cfg["note_placeholder"],
+    }
     own, css = c.root / "page.html", c.root / "page.css"
-    fill = {"TITLE": esc(cfg["title"]), "INTRO": intro(c, cfg, chs, videos, share), "accent": cfg["accent"], "bg": cfg["bg"], "width": str(int(cfg["width"])),
-            "CSS": css.read_text(encoding="utf-8") + "\n" if css.exists() else "", "DATA": json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")}
+    fill = {
+        "TITLE": esc(cfg["title"]),
+        "INTRO": intro(c, cfg, chs, videos, share),
+        "accent": cfg["accent"],
+        "bg": cfg["bg"],
+        "width": str(int(cfg["width"])),
+        "CSS": css.read_text(encoding="utf-8") + "\n" if css.exists() else "",
+        "DATA": json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c"),
+    }
     tpl = (own if own.exists() else ASSETS / "page.html").read_text(encoding="utf-8")
     page = re.sub(r"\{\{(" + "|".join(fill) + r")\}\}", lambda m: fill[m[1]], tpl)
-    dst = c.out / ("視聴と感想_下書き.html" if draft and lost else "視聴と感想_本文なし.html" if share else NAME)
+    dst = c.out / (
+        "視聴と感想_下書き.html"
+        if draft and lost
+        else "視聴と感想_本文なし.html"
+        if share
+        else NAME
+    )
     if to:
         to.write_text(page, encoding="utf-8")
         return to, data
     dst.write_text(page, encoding="utf-8")
-    print(f"視聴ページ: {len(chs)} 章、動画 {len(videos)} 本" + (f"({hm(sum(map(dur, videos)))})" if videos else "") + f"、場面 {sum(len(x['video']) for x in chs)}、原典の本文 {sum(len(x['book']) for x in chs)} か所 → {dst}")
+    print(
+        f"視聴ページ: {len(chs)} 章、動画 {len(videos)} 本"
+        + (f"({hm(sum(map(dur, videos)))})" if videos else "")
+        + f"、場面 {sum(len(x['video']) for x in chs)}、原典の本文 {sum(len(x['book']) for x in chs)} か所 → {dst}"
+    )
     if dst.name == NAME and (c.out / OLD_NAME).exists():
-        print(f"注意: output/ に、前の名前のページ({OLD_NAME})が残っている。感想を書いてあれば「感想DL」で保存してから消す(消してよいかはユーザーに尋ねる)")
+        print(
+            f"注意: output/ に、前の名前のページ({OLD_NAME})が残っている。感想を書いてあれば「感想DL」で保存してから消す(消してよいかはユーザーに尋ねる)"
+        )
     known = {c.video_name(d) for d in c.chapters}
     if stale := sorted(f.name for f in c.out.glob("*.mp4") if f.name not in known):
-        print("注意: output/ に、いまの章立てにない動画がある(消してよいかはユーザーに尋ねる): " + "、".join(stale))
+        print(
+            "注意: output/ に、いまの章立てにない動画がある(消してよいかはユーザーに尋ねる): "
+            + "、".join(stale)
+        )
     return dst

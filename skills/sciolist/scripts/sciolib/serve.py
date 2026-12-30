@@ -12,6 +12,7 @@ import socket
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlsplit
 
+
 def lan_ip():
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
         s.connect(("192.0.2.1", 9))  # 経路を調べるだけで、何も送らない
@@ -28,7 +29,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path = unquote(urlsplit(self.path).path)
         files = {p.name: p for p in self.out.iterdir() if p.suffix in (".html", ".mp4", ".pdf")}
-        name = path[len(self.prefix) :] or ("index.html" if "index.html" in files else "視聴と感想.html")  # 後ろは 0.4.2 までの名前
+        name = path[len(self.prefix) :] or (
+            "index.html" if "index.html" in files else "視聴と感想.html"
+        )  # 後ろは 0.4.2 までの名前
         if not path.startswith(self.prefix) or name not in files:
             return self.send_error(404)
         size = files[name].stat().st_size
@@ -85,4 +88,5 @@ def serve(root, port, ip=None):
 if __name__ == "__main__":
     import sys
     from pathlib import Path
+
     serve(Path(sys.argv[1]), int(sys.argv[2]), *sys.argv[3:])

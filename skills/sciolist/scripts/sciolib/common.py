@@ -1,4 +1,5 @@
 """教材フォルダの設定(course.yaml)と、digesta の場所"""
+
 import json, os, re, sys
 from pathlib import Path
 
@@ -6,7 +7,12 @@ import yaml
 
 SKILL = Path(__file__).resolve().parents[2]
 ASSETS = SKILL / "assets"
-GATES = {"apply": "読み手の仕事への置き換え", "outline": "章立て", "design": "スライドのデザイン", "page": "視聴ページの構成"}
+GATES = {
+    "apply": "読み手の仕事への置き換え",
+    "outline": "章立て",
+    "design": "スライドのデザイン",
+    "page": "視聴ページの構成",
+}
 IMAGES = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".heic", ".heif", ".tif", ".tiff", ".bmp"}
 KINDS = ("chapter", "overview", "column", "howto", "next")
 KIND_LABEL = {"overview": "全体像", "column": "コラム", "howto": "はじめに", "next": "次に読むもの"}
@@ -22,7 +28,11 @@ def plain(s):
 
 def natural(f):
     """2.png を 10.png より前に並べる"""
-    return [(0, int(x), "") if x.isdecimal() else (1, 0, x.lower()) for x in re.split(r"(\d+)", str(f)) if x]
+    return [
+        (0, int(x), "") if x.isdecimal() else (1, 0, x.lower())
+        for x in re.split(r"(\d+)", str(f))
+        if x
+    ]
 
 
 def read_yaml(path):
@@ -34,7 +44,11 @@ def read_yaml(path):
 
 def frontmatter(path):
     """Markdown の冒頭の --- で挟んだ YAML"""
-    m = re.match(r"^---\n(.*?)\n---\n", path.read_text(encoding="utf-8"), re.S) if path.exists() else None
+    m = (
+        re.match(r"^---\n(.*?)\n---\n", path.read_text(encoding="utf-8"), re.S)
+        if path.exists()
+        else None
+    )
     return (yaml.safe_load(m[1]) or {}) if m else {}
 
 
@@ -54,18 +68,33 @@ def digesta_dir():
     claude = Path(os.environ.get("CLAUDE_CONFIG_DIR") or home / ".claude").expanduser()
     reg = claude / "plugins/installed_plugins.json"
     if not env and reg.exists():
-        for name, installs in json.loads(reg.read_text(encoding="utf-8")).get("plugins", {}).items():
+        for name, installs in (
+            json.loads(reg.read_text(encoding="utf-8")).get("plugins", {}).items()
+        ):
             if name.split("@")[0] == "digesta":
-                cands += [Path(x["installPath"]) / "skills/digesta" for x in installs if x.get("installPath")]
+                cands += [
+                    Path(x["installPath"]) / "skills/digesta"
+                    for x in installs
+                    if x.get("installPath")
+                ]
     if not env:
-        cands += [claude / "skills/digesta", home / ".agents/skills/digesta", home / ".codex/skills/digesta",
-                  SKILL.parent / "digesta", SKILL.parents[2] / "digesta/skills/digesta"]  # 最後は、隣に clone したリポジトリ(--plugin-dir で使うとき)
+        cands += [
+            claude / "skills/digesta",
+            home / ".agents/skills/digesta",
+            home / ".codex/skills/digesta",
+            SKILL.parent / "digesta",
+            SKILL.parents[2] / "digesta/skills/digesta",
+        ]  # 最後は、隣に clone したリポジトリ(--plugin-dir で使うとき)
     for c in cands:
         f = c / "scripts/digestlib/narration.py"
-        if f.exists() and "def voice_ready(" in f.read_text(encoding="utf-8"):  # narration_speed が入った 0.20.0 以降
+        if f.exists() and "def voice_ready(" in f.read_text(
+            encoding="utf-8"
+        ):  # narration_speed が入った 0.20.0 以降
             return c
-    die("digesta(0.20.0 以降)が見つからない。/plugin install digesta@tell-k で入れるか、環境変数 DIGESTA に skills/digesta の場所を書く"
-        + ("\n探した場所: " + ", ".join(map(str, cands)) if cands else ""))
+    die(
+        "digesta(0.20.0 以降)が見つからない。/plugin install digesta@tell-k で入れるか、環境変数 DIGESTA に skills/digesta の場所を書く"
+        + ("\n探した場所: " + ", ".join(map(str, cands)) if cands else "")
+    )
 
 
 class Course:
@@ -107,7 +136,11 @@ class Course:
             if twice:
                 die(f"{f.name} の {', '.join(sorted(twice))} は course.yaml の chapters に書く")
             d = {**c, **body, "n": n, "kind": kind, "pos": i, "written": bool(body)}
-            d["label"] = str(c.get("label") or KIND_LABEL.get(kind) or str(self.cfg.get("chapter_label") or "第{n}章").format(n=n))
+            d["label"] = str(
+                c.get("label")
+                or KIND_LABEL.get(kind)
+                or str(self.cfg.get("chapter_label") or "第{n}章").format(n=n)
+            )
             srcs = c.get("source") or []
             d["source"] = srcs if isinstance(srcs, list) else [srcs]
             for s in d["source"]:
@@ -119,8 +152,11 @@ class Course:
             die(f"extras に書けるのは howto と next(いまは {', '.join(map(str, bad))})")
         have = {d["kind"] for d in out}
         if out and (lost := [k for k, on in extras.items() if on and k not in have]):
-            die("chapters に、必ず付ける動画がない: " + "、".join(f"{KIND_LABEL[k]}(kind: {k})" for k in lost)
-                + "\n書き方は references/extras.md。外すとユーザーが決めたときだけ、course.yaml の extras を false にする")
+            die(
+                "chapters に、必ず付ける動画がない: "
+                + "、".join(f"{KIND_LABEL[k]}(kind: {k})" for k in lost)
+                + "\n書き方は references/extras.md。外すとユーザーが決めたときだけ、course.yaml の extras を false にする"
+            )
         return out
 
     def pick(self, nums):
@@ -153,5 +189,8 @@ class Course:
     def need_approval(self, *keys):
         no = [k for k in (keys or GATES) if k in self.waiting()]
         if no:
-            die("ユーザーにまだ確かめていない項目がある: " + "、".join(f"{GATES[k]}({k})" for k in no)
-                + "\n確かめて了承をもらったら、course.yaml の approved に日付を書く")
+            die(
+                "ユーザーにまだ確かめていない項目がある: "
+                + "、".join(f"{GATES[k]}({k})" for k in no)
+                + "\n確かめて了承をもらったら、course.yaml の approved に日付を書く"
+            )

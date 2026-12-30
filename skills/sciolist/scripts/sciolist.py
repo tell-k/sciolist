@@ -21,6 +21,7 @@ usage: uv run sciolist.py <command> <教材のフォルダ> [options]
   howto    視聴ページの画面を撮り、使い方の動画の原稿を書く                [--shots]
   serve    視聴ページを、同じ Wi-Fi のスマホで開けるようにする              [--port 8765]
 """
+
 import argparse, os, secrets, sys
 from pathlib import Path
 
@@ -37,7 +38,11 @@ def cmd_init(a):
         if f.exists():
             print(f"そのまま: {f}")
             continue
-        text = (ASSETS / name).read_text(encoding="utf-8").replace("{{KEY}}", f"{root.name}-{secrets.token_hex(3)}")
+        text = (
+            (ASSETS / name)
+            .read_text(encoding="utf-8")
+            .replace("{{KEY}}", f"{root.name}-{secrets.token_hex(3)}")
+        )
         f.write_text(text, encoding="utf-8")
         print(f"作成: {f}")
     print(f"digesta: {digesta_dir()}")
@@ -47,14 +52,29 @@ def cmd_status(a):
     c = Course(a.course)
     print(f"{c.title}({c.root})\ndigesta: {digesta_dir()}")
     wait = c.waiting()
-    print("ユーザーの了承: " + "、".join(f"{v} {'まだ' if k in wait else '済み'}" for k, v in GATES.items()))
-    print(f"外部送信(external_api): {frontmatter(c.root / 'digesta.md').get('external_api', 'ask')}")
+    print(
+        "ユーザーの了承: "
+        + "、".join(f"{v} {'まだ' if k in wait else '済み'}" for k, v in GATES.items())
+    )
+    print(
+        f"外部送信(external_api): {frontmatter(c.root / 'digesta.md').get('external_api', 'ask')}"
+    )
     for s in c.sources:
-        print(f"資料 {s}: {'取り込み済み' if (c.work / 'sources' / s / 'source.json').exists() else '未取り込み'}")
+        print(
+            f"資料 {s}: {'取り込み済み' if (c.work / 'sources' / s / 'source.json').exists() else '未取り込み'}"
+        )
     for d in c.chapters:
         done = c.ch(d) / "digest/work/final.mp4"
         src = c.src / f"ch{d['n']:02d}.yaml"
-        state = "原稿なし" if not d["written"] else "動画なし" if not done.exists() else "原稿のほうが新しい" if src.stat().st_mtime > done.stat().st_mtime else "動画あり"
+        state = (
+            "原稿なし"
+            if not d["written"]
+            else "動画なし"
+            if not done.exists()
+            else "原稿のほうが新しい"
+            if src.stat().st_mtime > done.stat().st_mtime
+            else "動画あり"
+        )
         print(f"  ch{d['n']:02d} {d['label']} {d['title']}: {state}")
 
 
@@ -86,13 +106,22 @@ def cmd_check(a):
     bad, total = 0, 0
     for d in c.written(a.nums):
         errs, warns, chars, sec, _ = text.check(c, d)
-        print(f"ch{d['n']:02d} {d['label']} {d['title']}: " + (f"原稿 {chars} 字、見積もり {int(sec // 60)}分{int(sec % 60):02d}秒" if not errs else f"誤り {len(errs)} 件"))
+        print(
+            f"ch{d['n']:02d} {d['label']} {d['title']}: "
+            + (
+                f"原稿 {chars} 字、見積もり {int(sec // 60)}分{int(sec % 60):02d}秒"
+                if not errs
+                else f"誤り {len(errs)} 件"
+            )
+        )
         for x in errs:
             print("  誤り:", x)
         for x in warns:
             print("  注意:", x)
         bad, total = bad + len(errs), total + sec
-    print(f"合計 {int(total // 60)}分{int(total % 60):02d}秒(ナレーション {text.speed(c):g} 倍速。1 分で約 {text.CPS * text.speed(c) * 60:.0f} 字)")
+    print(
+        f"合計 {int(total // 60)}分{int(total % 60):02d}秒(ナレーション {text.speed(c):g} 倍速。1 分で約 {text.CPS * text.speed(c) * 60:.0f} 字)"
+    )
     return bad == 0
 
 
@@ -113,7 +142,10 @@ def cmd_tts(a):
     c = Course(a.course)
     ds = c.written(a.nums)
     build.write(c, ds)
-    print(f"呼び出しの見込み: {build.tts(c, ds)['calls']} 回" + ("" if (c.root / "bgm.wav").exists() else "(ほかに BGM で 1 回)"))
+    print(
+        f"呼び出しの見込み: {build.tts(c, ds)['calls']} 回"
+        + ("" if (c.root / "bgm.wav").exists() else "(ほかに BGM で 1 回)")
+    )
 
 
 def cmd_serve(a):
@@ -143,17 +175,28 @@ def main():
     s.add_argument("unit", type=int)
     s = add("preview", cmd_preview)
     s.add_argument("--name", default="design", help="見本の名前。案を比べるときに分ける")
-    s.add_argument("--set", action="append", metavar="項目=値", help="course.yaml の design を書き換えずに、この見本だけ変える")
+    s.add_argument(
+        "--set",
+        action="append",
+        metavar="項目=値",
+        help="course.yaml の design を書き換えずに、この見本だけ変える",
+    )
     s = add("page", cmd_page)
     s.add_argument("--draft", action="store_true", help="動画がまだない章も並べて、構成を確かめる")
-    s.add_argument("--share", action="store_true", help="原典の本文を抜き、原典へのリンクを公開されている URL にした版を作る")
+    s.add_argument(
+        "--share",
+        action="store_true",
+        help="原典の本文を抜き、原典へのリンクを公開されている URL にした版を作る",
+    )
     add("check", cmd_check).add_argument("nums", nargs="*")
     add("tts", cmd_tts).add_argument("nums", nargs="*")
     s = add("build", lambda a: build.build(Course(a.course), a.nums, a.max_calls))
     s.add_argument("nums", nargs="*")
     s.add_argument("--max-calls", type=int, default=20, help="この実行で音声合成を呼ぶ回数の上限")
     add("read", lambda a: build.readcheck(Course(a.course), a.nums)).add_argument("nums", nargs="*")
-    add("howto", lambda a: howto.make(Course(a.course), a.shots)).add_argument("--shots", action="store_true", help="画面だけ撮り直す")
+    add("howto", lambda a: howto.make(Course(a.course), a.shots)).add_argument(
+        "--shots", action="store_true", help="画面だけ撮り直す"
+    )
     s = add("serve", cmd_serve)
     s.add_argument("--port", type=int, default=8765)
     s.add_argument("--host", help="待ち受けるアドレス。省くと Wi-Fi のアドレス")

@@ -1,4 +1,5 @@
 """Markdown とテキストを、1 枚の HTML にする(ingest が、Web ページと同じように読む)"""
+
 import base64, mimetypes, re
 from html import escape, unescape
 from pathlib import Path
@@ -9,7 +10,9 @@ from .common import die
 MD = (".md", ".markdown")
 IMAGES = (".png", ".jpg", ".jpeg", ".gif", ".webp")
 # 見出しらしい行。前が空行のときだけ使う。番号で始まる行は、箇条書きと区別するため、次も空行のときだけ
-HEAD = re.compile(r"^(第 ?[0-9０-９一二三四五六七八九十]+ ?[章部節編回]|[0-9０-９]+([.．][0-9０-９]+)*[.．]?[ 　]+\S|[■◆●【])")
+HEAD = re.compile(
+    r"^(第 ?[0-9０-９一二三四五六七八九十]+ ?[章部節編回]|[0-9０-９]+([.．][0-9０-９]+)*[.．]?[ 　]+\S|[■◆●【])"
+)
 CSS = """body{max-width:860px;margin:40px auto;padding:0 24px;font:17px/1.9 "Hiragino Sans","Noto Sans CJK JP","Yu Gothic",sans-serif;color:#222}
 h1,h2,h3{line-height:1.5;margin:1.6em 0 .6em}h1{font-size:1.7em}h2{font-size:1.35em;border-bottom:1px solid #ccc}img{max-width:100%}
 table{border-collapse:collapse}th,td{border:1px solid #bbb;padding:6px 12px}pre{background:#f5f5f5;padding:14px;overflow:auto}blockquote{border-left:4px solid #ccc;margin-left:0;padding-left:16px}"""
@@ -30,7 +33,11 @@ def local_image(doc, src):
     if not src or re.match(r"[a-z][a-z0-9+.-]*:|/|#", src, re.I):
         return None
     f = (doc.parent / unquote(src.split("?")[0].split("#")[0])).resolve()
-    return f if f.is_relative_to(doc.parent.resolve()) and f.suffix.lower() in IMAGES and f.is_file() else None
+    return (
+        f
+        if f.is_relative_to(doc.parent.resolve()) and f.suffix.lower() in IMAGES and f.is_file()
+        else None
+    )
 
 
 def parser():
@@ -47,7 +54,12 @@ def images(doc):
     """Markdown が使っている、同じフォルダの中の画像"""
     if doc.suffix.lower() not in MD:
         return []
-    found = (local_image(doc, str(x.attrGet("src") or "")) for t in parse(read(doc)) for x in t.children or [] if x.type == "image")
+    found = (
+        local_image(doc, str(x.attrGet("src") or ""))
+        for t in parse(read(doc))
+        for x in t.children or []
+        if x.type == "image"
+    )
     return list(dict.fromkeys(filter(None, found)))
 
 
@@ -73,13 +85,19 @@ def markdown(doc, text):
             elif x.type == "image":
                 src = str(x.attrGet("src") or "")
                 if f := local_image(doc, src):
-                    x.attrSet("src", f"data:{mimetypes.guess_type(f.name)[0]};base64,{base64.b64encode(f.read_bytes()).decode()}")
+                    x.attrSet(
+                        "src",
+                        f"data:{mimetypes.guess_type(f.name)[0]};base64,{base64.b64encode(f.read_bytes()).decode()}",
+                    )
                 else:
                     lost.append(src)
                     x.type, x.content = "text", f"(画像: {x.content})" if x.content else ""
     warns = []
     if lost:
-        warns.append(f"入れられなかった画像が {len(lost)} 個ある(同じフォルダの中のファイルだけを使う): " + "、".join(x[:60] for x in lost[:5]))
+        warns.append(
+            f"入れられなかった画像が {len(lost)} 個ある(同じフォルダの中のファイルだけを使う): "
+            + "、".join(x[:60] for x in lost[:5])
+        )
     md = parser()
     return md.renderer.render(tokens, md.options, {}), n, warns
 
@@ -89,7 +107,14 @@ def plain(text):
     secs, cur, blank, buf = [], ["", []], True, ""  # cur は [見出し, 段落の一覧]
     lines = [*(x.strip() for x in text.split("\n")), "", ""]
     for line, after in zip(lines, lines[1:]):
-        if line and blank and len(line) <= 40 and line[-1] not in "。、" and HEAD.match(line) and not (after and line[0].isdigit()):
+        if (
+            line
+            and blank
+            and len(line) <= 40
+            and line[-1] not in "。、"
+            and HEAD.match(line)
+            and not (after and line[0].isdigit())
+        ):
             secs.append(cur)
             cur = [line, []]
             continue
@@ -108,10 +133,14 @@ def plain(text):
             if not secs or sum(map(len, secs[-1][1])) >= 1500:
                 secs.append([p[:24] + ("…" if len(p) > 24 else ""), []])
             secs[-1][1].append(p)
-        warns = ["見出しが見つからないので、およそ 1500 字ごとに区切った。話の切れ目に合わないときは、写したファイルに「## 見出し」を足して .md にする"]
+        warns = [
+            "見出しが見つからないので、およそ 1500 字ごとに区切った。話の切れ目に合わないときは、写したファイルに「## 見出し」を足して .md にする"
+        ]
     out = ""
     for i, (h, ps) in enumerate(secs, 1):
-        out += (f'<h2 id="s{i}">{escape(h)}</h2>\n' if h else "") + "".join(f"<p>{escape(p)}</p>\n" for p in ps)
+        out += (f'<h2 id="s{i}">{escape(h)}</h2>\n' if h else "") + "".join(
+            f"<p>{escape(p)}</p>\n" for p in ps
+        )
     return out, warns
 
 
@@ -124,6 +153,9 @@ def make(doc, title, dst):
     if not n:
         body, more = plain(text)
         warns += more
-    Path(dst).write_text(f'<!doctype html>\n<html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>{escape(title)}</title>\n'
-                         f"<style>{CSS}</style>\n<main>\n{body}</main></html>\n", encoding="utf-8")
+    Path(dst).write_text(
+        f'<!doctype html>\n<html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>{escape(title)}</title>\n'
+        f"<style>{CSS}</style>\n<main>\n{body}</main></html>\n",
+        encoding="utf-8",
+    )
     return warns
