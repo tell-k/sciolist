@@ -19,15 +19,19 @@ usage: uv run sciolist.py <command> <教材のフォルダ> [options]
   build    動画を作り、output/ に並べて、視聴ページも作り直す               [番号 …] [--max-calls 20]
   read     合成した声の読みを原稿と比べる(Gemini を 1 本に 1 回ほど呼ぶ)   [番号 …]
   howto    視聴ページの画面を撮り、使い方の動画の原稿を書く                [--shots]
+  pack     動画、視聴ページ、元資料を 1 つの zip にまとめる                [--share]
   serve    視聴ページを、同じ Wi-Fi のスマホで開けるようにする              [--port 8765]
 """
 
-import argparse, os, secrets, sys
+import argparse
+import os
+import secrets
+import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from sciolib import build, design, howto, ingest, intake, page, text  # noqa: E402
-from sciolib.common import ASSETS, GATES, Course, die, digesta_dir, frontmatter  # noqa: E402
+from sciolib import build, design, howto, ingest, intake, pack, page, text
+from sciolib.common import ASSETS, GATES, Course, die, digesta_dir, frontmatter
 
 
 def cmd_init(a):
@@ -186,7 +190,7 @@ def main():
     s.add_argument(
         "--share",
         action="store_true",
-        help="原典の本文を抜き、原典へのリンクを公開されている URL にした版を作る",
+        help="原典の本文を抜き、原典へのリンクを公開されている URL にした版を作る(zip にするなら pack --share)",
     )
     add("check", cmd_check).add_argument("nums", nargs="*")
     add("tts", cmd_tts).add_argument("nums", nargs="*")
@@ -196,6 +200,9 @@ def main():
     add("read", lambda a: build.readcheck(Course(a.course), a.nums)).add_argument("nums", nargs="*")
     add("howto", lambda a: howto.make(Course(a.course), a.shots)).add_argument(
         "--shots", action="store_true", help="画面だけ撮り直す"
+    )
+    add("pack", lambda a: pack.pack(Course(a.course), a.share)).add_argument(
+        "--share", action="store_true", help="人に配る版。元資料と原典の本文を除く"
     )
     s = add("serve", cmd_serve)
     s.add_argument("--port", type=int, default=8765)

@@ -6,25 +6,37 @@ work/sources/<名前>/source.json:
 PDF と Web ページのほかの種類は、どちらかの形にしてから読む(FORMS)。source.json の type には、読んだときの形が入る
 """
 
-import json, os, re, shutil, statistics, subprocess, sys, tempfile, unicodedata
-from concurrent.futures import ProcessPoolExecutor
+import json
+import os
+import re
+import shutil
+import statistics
+import subprocess
+import sys
+import tempfile
+import unicodedata
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+from datetime import datetime
 
 from . import textdoc
 from .common import IMAGES, die, natural
 
-CAPTION = re.compile(r"^(?:図表?|Figure|Fig\.?)\s*(\d+(?:[.\-–]\d+)*)\s*[:.：．]?\s*(.*)$", re.I)
+CAPTION = re.compile(
+    r"^(?:図表?|Figure|Fig\.?)\s*(\d+(?:[.\-–]\d+)*)\s*[:.：．]?\s*(.*)$", re.IGNORECASE
+)
 ITEM_HEAD = re.compile(
     r"^(\d+\.(\d+\.?)* ?\S|第 ?\d+ ?[章部節編]|[表図] ?\d+|[\uf000-\uf0ff•・●○◆■▪]|\d{1,2} (?=[^\d\s])|[①-⑳]|\[\d+\]|コラム[::])"
 )
 
 
-FORMS = {
-    "pdf": "pdf",
-    "office": "pdf",
-    "image": "pdf",
-    "web": "web",
-    "text": "web",
-}  # course.yaml の type → 読むときの形
+OCR_LOW = 80  # OCR の信頼度(0〜100)の平均がこれより低いページは、画像を見て書き起こし直す
+OCR_BAD = 50  # これより低いページは、読めていないとみなして、OCR の結果を本文に使わない
+OCR_ASK = 30  # 書き起こし直すページがこれより多いときは、始める前にユーザーに尋ねる
+# 言語 → ページの読み方(--psm)。3 = 自動、5 = 縦書きの 1 つのまとまり
+OCR_LANGS = {"jpn": "3", "jpn_vert": "5"}
+
+# course.yaml の type → 読むときの形
+FORMS = {"pdf": "pdf", "office": "pdf", "image": "pdf", "web": "web", "text": "web"}
 
 
 def folder(c, sid):
@@ -43,6 +55,26 @@ def paged(c, sid):
         if cfg["type"] == "pdf"
         else {**cfg, "path": str((folder(c, sid) / "doc.pdf").relative_to(c.root))}
     )
+
+
+def viewed(c, sid):
+    """視聴ページから開く原典(渡された PDF か、PDF や HTML に変えたもの)の場所"""
+    if form(c.sources[sid]) == "pdf":
+        return c.root / paged(c, sid)["path"]
+    return folder(c, sid) / "doc.html"
+
+
+def credit(c, cfg):
+    return cfg.get("cite") or f"出典: {cfg.get('title') or c.title}"
+
+
+def block_text(b):
+    """本文のまとまり(段落か表)を文字にする"""
+    return b["p"] if "p" in b else "\n".join("| " + " | ".join(r) + " |" for r in b["t"])
+
+
+def norm(s):
+    return re.sub(r"\s", "", s or "")
 
 
 def load(c, sid):
@@ -119,16 +151,92 @@ def pdf_page(page):
     return [x for _, x in sorted(items, key=lambda i: i[0])]
 
 
+# ---------- OCR(文字の入っていないページ) ----------
+def ocr_missing():
+    """tesseract と日本語(横、縦)のデータがあれば None。なければ、足りないものの説明"""
+    exe = shutil.which("tesseract")
+    langs = (
+        subprocess.run(
+            [exe, "--list-langs"], check=False, capture_output=True, text=True
+        ).stdout.split()
+        if exe
+        else []
+    )
+    lost = [x for x in OCR_LANGS if x not in langs]
+    if exe and not lost:
+        return None
+    return (
+        ("tesseract がない" if not exe else f"tesseract の言語データがない: {', '.join(lost)}")
+        + "(macOS: brew install tesseract tesseract-lang、Ubuntu: apt-get install tesseract-ocr tesseract-ocr-jpn tesseract-ocr-jpn-vert)"
+    )
+
+
+def ocr_read(tsv, height):
+    """tesseract の TSV → (段落 [{p, y}], 信頼度の平均, 字数)。信頼度は字数で重みを付ける"""
+    pars, total, chars = {}, 0.0, 0
+    for row in tsv.splitlines()[1:]:
+        f = row.split("\t")
+        if len(f) < 12 or not (w := f[11].strip()) or float(f[10]) < 0:
+            continue
+        lines = pars.setdefault((int(f[2]), int(f[3])), {"y": int(f[7]), "lines": {}})
+        lines["lines"].setdefault(int(f[4]), []).append(w)
+        total, chars = total + float(f[10]) * len(w), chars + len(w)
+    blocks = []
+    for par in pars.values():
+        # 日本語の字の間に入る空白を取る
+        text = re.sub(
+            r"(?<=[^\x00-\x7f]) +(?=[^\x00-\x7f])",
+            "",
+            join(" ".join(words) for words in par["lines"].values()),
+        )
+        blocks.append({"p": text, "y": round(par["y"] / height, 4)})
+    return blocks, (total / chars if chars else 0), chars
+
+
+def ocr_page(page, cache, key):
+    """ページを画像にして、横書きと縦書きの両方で読み、よく読めたほうを返す。{blocks, conf, vert, key}"""
+    f = os.path.join(cache, f"{page.page_number:03d}.json")
+    if os.path.exists(f):
+        with open(f, encoding="utf-8") as fp:
+            got = json.load(fp)
+        if got.get("key") == key:
+            return got
+    im = page.to_image(resolution=300).original.convert("L")
+    with tempfile.TemporaryDirectory() as tmp:
+        png = os.path.join(tmp, "page.png")
+        im.save(png)
+
+        def read(lang):
+            r = subprocess.run(
+                ["tesseract", png, "stdout", "-l", lang, "--psm", OCR_LANGS[lang], "tsv"],
+                check=False,
+                capture_output=True,
+                encoding="utf-8",
+                errors="replace",
+                env={**os.environ, "OMP_THREAD_LIMIT": "1"},
+            )
+            return (*ocr_read(r.stdout, im.height), lang)
+
+        with ThreadPoolExecutor() as ex:  # 横書きと縦書きを同時に読む
+            blocks, conf, _, lang = max(ex.map(read, OCR_LANGS), key=lambda x: x[1] * x[2])
+    got = {"blocks": blocks, "conf": round(conf), "vert": lang == "jpn_vert", "key": key}
+    os.makedirs(cache, exist_ok=True)
+    with open(f, "w", encoding="utf-8") as fp:
+        json.dump(got, fp, ensure_ascii=False)
+    return got
+
+
 def pdf_part(job):
-    """何ページかを読む(並列に動かす)。[(ページ, 中身, [(図の番号, 題)], 注意)]"""
+    """何ページかを読む(並列に動かす)。[(ページ, 中身, [(図の番号, 題)], 注意, OCR の結果か None)]
+    job の ocr: None = OCR しない / {cache, key} = 文字の入っていないページを OCR する / {missing} = したいが tesseract がない"""
     import pdfplumber
 
-    path, pages, dst = job
+    path, pages, dst, ocr = job
     out = []
     with pdfplumber.open(path) as pdf:
         for i in pages:
             page = pdf.pages[i - 1]
-            items, figs, warn = pdf_page(page), [], []
+            items, figs, warn, read = pdf_page(page), [], [], None
             used = set()
             for x in items:
                 m = CAPTION.match(clean(x.get("l", "")))
@@ -167,10 +275,16 @@ def pdf_part(job):
             if "(cid:" in text:
                 warn.append(f"{i} ページに読み取れない字がある(ページの画像を見て確かめる)")
             elif len(text) < 20:
-                warn.append(
-                    f"{i} ページはほとんど文字を取り出せない(扉、画像、スキャンのどれか。ページの画像を見て確かめる)"
-                )
-            out.append((i, items, figs, warn))
+                if ocr and "missing" not in ocr:
+                    read = ocr_page(page, ocr["cache"], ocr["key"])
+                    read = read if sum(len(b["p"]) for b in read["blocks"]) >= 20 else None
+                elif ocr and page.images:
+                    read = ocr  # スキャンのページがあるのに、OCR できない
+                if not read:
+                    warn.append(
+                        f"{i} ページはほとんど文字を取り出せない(扉、画像、スキャンのどれか。ページの画像を見て確かめる)"
+                    )
+            out.append((i, items, figs, warn, read))
     return out
 
 
@@ -224,20 +338,55 @@ def ingest_pdf(c, sid, cfg, dst, path=None):
         total = len(pdf.pages)
     workers = max(1, min(4, (os.cpu_count() or 2) // 2))
     size = max(4, -(-total // (workers * 3)))
+    ocr = None
+    # スキャンした PDF は OCR で本文を作る。画像の資料は、見て書き起こす(transcript)
+    if cfg["type"] == "pdf":
+        st = path.stat()
+        ocr = (
+            {"missing": lost}
+            if (lost := ocr_missing())
+            else {
+                "cache": str(c.work / "ocr" / sid),
+                "key": f"{st.st_size} {st.st_mtime_ns}",
+            }
+        )
     jobs = [
-        (str(path), list(range(i, min(i + size, total + 1))), str(dst))
+        (str(path), list(range(i, min(i + size, total + 1))), str(dst), ocr)
         for i in range(1, total + 1, size)
     ]
     with ProcessPoolExecutor(workers) as ex:
         pages = sorted((x for part in ex.map(pdf_part, jobs) for x in part), key=lambda x: x[0])
-    lines = [width(clean(x["l"])) for _, items, _, _ in pages for x in items if "l" in x]
+    if scans := [i for i, *_, read in pages if read and "missing" in read]:
+        die(
+            f"資料 {sid} に、文字の入っていないページ(スキャン)が {len(scans)} ページある。OCR で本文を作るのに {ocr['missing']}"
+        )
+    lines = [width(clean(x["l"])) for _, items, _, _, _ in pages for x in items if "l" in x]
     long = [w for w in lines if w >= 15]
-    wide = (
-        statistics.quantiles(long, n=10)[-1] * 0.88 if len(long) > 20 else 36
-    )  # 本文の 1 行の字数から、折り返しとみなす長さを決める
+    # 本文の 1 行の字数から、折り返しとみなす長さを決める
+    wide = statistics.quantiles(long, n=10)[-1] * 0.88 if len(long) > 20 else 36
     units, figs, warns = [], {}, []
-    for i, items, fs, warn in pages:
+    for i, items, fs, warn, read in pages:
         warns += warn
+        if read:  # OCR で読んだページ。紙面のページ番号や見出しは見分けない
+            blocks = read["blocks"] if read["conf"] >= OCR_BAD else []
+            head = (
+                max(blocks, key=lambda b: len(b["p"]) <= 30 and b["y"] < 0.3)["p"][:44]
+                if blocks
+                else ""
+            )
+            units.append(
+                {
+                    "n": i,
+                    "label": f"PDF {i}ページ",
+                    "link": f"#page={i}",
+                    "head": head,
+                    "y": 0,
+                    "blocks": blocks,
+                    "ocr": read["conf"],
+                    "vert": read["vert"],
+                }
+            )
+            continue
         no = ""
         if (
             items
@@ -247,7 +396,9 @@ def ingest_pdf(c, sid, cfg, dst, path=None):
             no = re.sub(r"\D", "", items[-1]["l"])
             items = items[:-1]
         big = max(
-            (x for x in items if "l" in x and x["y"] < 0.9), key=lambda x: x["s"], default=None
+            (x for x in items if "l" in x and x["y"] < 0.9),
+            key=lambda x: x["s"],
+            default=None,
         )
         units.append(
             {
@@ -277,7 +428,8 @@ def soffice():
         shutil.which("soffice")
         or shutil.which("libreoffice")
         or next(
-            filter(os.path.exists, ["/Applications/LibreOffice.app/Contents/MacOS/soffice"]), None
+            filter(os.path.exists, ["/Applications/LibreOffice.app/Contents/MacOS/soffice"]),
+            None,
         )
     )
     return found or die(
@@ -352,14 +504,16 @@ def ingest_office(c, sid, cfg, dst):
             warns.append(
                 f"非表示のスライドは読まない: {', '.join(map(str, hidden))} 枚目(以後の番号は、その分だけ前にずれる)"
             )
-        if any(notes) and len(notes) == len(units):
+        if not cfg.get("notes", True):
+            warns.append("発表者ノートは読んでいない(sources の notes: false)")
+        elif any(notes) and len(notes) == len(units):
             for u, n in zip(units, notes):
                 u["blocks"] += [
                     {"p": "発表者ノート: " + clean(x) if i == 0 else clean(x), "y": 1}
                     for i, x in enumerate(filter(str.strip, n.splitlines()))
                 ]
             warns.append(
-                f"発表者ノートを読んだ({sum(map(bool, notes))} 枚)。視聴ページの原典の本文にも入る。見せてよいかをユーザーに確かめる"
+                f"発表者ノートを読んだ({sum(map(bool, notes))} 枚)。視聴ページの原典の本文にも入る。入れてよいかをユーザーに尋ね、外すと答えたときだけ sources に notes: false を書く"
             )
         elif any(notes):
             warns.append("発表者ノートは、スライドと枚数が合わないので読んでいない")
@@ -407,7 +561,14 @@ def ingest_image(c, sid, cfg, dst):
         quality=90,
     )
     units = [
-        {"n": i, "label": f"画像 {i}", "link": f"#page={i}", "head": f.name, "y": 0, "blocks": []}
+        {
+            "n": i,
+            "label": f"画像 {i}",
+            "link": f"#page={i}",
+            "head": f.name,
+            "y": 0,
+            "blocks": [],
+        }
         for i, (f, _) in enumerate(pages, 1)
     ]
     return units, {}, []
@@ -417,7 +578,7 @@ def transcript(c, sid, units, warns):
     """src/text_<名前>.md に書き起こした文字を、そのページの本文にする。直したあとの注意を返す"""
     f = c.src / f"text_{sid}.md"
     parts = (
-        re.split(r"^## +(\d+)[ \t]*$", f.read_text(encoding="utf-8"), flags=re.M)
+        re.split(r"^## +(\d+)[ \t]*$", f.read_text(encoding="utf-8"), flags=re.MULTILINE)
         if f.exists()
         else [""]
     )
@@ -437,7 +598,11 @@ def transcript(c, sid, units, warns):
             if line:
                 head = head or (line.lstrip("# ") if line.startswith("#") else "")
                 blocks.append({"p": re.sub(r"^#+ +", "", re.sub(r"^[-*] +", "・", line)), "y": 0})
-        units[n - 1] |= {"blocks": blocks, "head": head or units[n - 1]["head"]}
+        units[n - 1] = {k: v for k, v in units[n - 1].items() if k not in ("ocr", "vert")} | {
+            "blocks": blocks,
+            "head": head or units[n - 1]["head"],
+            "typed": True,
+        }
     return [
         w for w in warns if not any(w.startswith((f"{n} ページは", f"{n} ページに")) for n in got)
     ], got
@@ -560,7 +725,7 @@ def ingest_web(c, sid, cfg, dst, local=None):
                     path=str(dst / f"fig_{k}.png"), timeout=8000
                 )
                 figs[str(k)] = {**f, "image": f"fig_{k}.png"}
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001 Playwright の失敗は種類を問わず注意にする
                 warns.append(
                     f"図 {k}({f['title'][:20]})を撮れなかった: {str(e).splitlines()[0][:80]}"
                 )
@@ -597,18 +762,39 @@ def ingest(c, sid):
             warns.append(
                 f"文字をまだ書き起こしていない画像: {', '.join(map(str, rest))}(src/text_{sid}.md に書いて、もう一度 ingest する。書き方は references/sources.md)"
             )
+    if read := [u for u in units if "ocr" in u]:
+        if done := [u for u in read if u["blocks"]]:
+            warns.append(
+                f"OCR で本文を作ったページ: {len(done)} ページ(うち縦書き {sum(u['vert'] for u in done)})。誤りがありうる。視聴ページに、その旨とページ番号が出る"
+            )
+        if low := [u for u in read if u["ocr"] < OCR_LOW]:
+            warns.append(
+                f"OCR の信頼度が低いページ({OCR_LOW} 未満。かっこの中が信頼度。{OCR_BAD} 未満は読めていないので、本文に入れていない): "
+                + "、".join(f"{u['n']}({u['ocr']})" for u in low)
+                + f"\n    → shot で画像を見て src/text_{sid}.md に書き起こし、もう一度 ingest する(書き方は references/sources.md)。"
+                + (
+                    f"{len(low)} ページあるので、始める前に、枚数と見込みの時間(1 ページ 20〜40 秒)をユーザーに伝えて尋ねる"
+                    if len(low) > OCR_ASK
+                    else "尋ねずに進めてよい"
+                )
+            )
     (tmp / "source.json").write_text(
         json.dumps(
-            {"id": sid, "type": kind, "units": units, "figs": figs}, ensure_ascii=False, indent=1
+            {
+                "id": sid,
+                "type": kind,
+                "fetched": datetime.now().astimezone().isoformat(timespec="seconds"),
+                "units": units,
+                "figs": figs,
+            },
+            ensure_ascii=False,
+            indent=1,
         ),
         encoding="utf-8",
     )
     # 原稿を書くときに読む、まとまりごとの本文
     for u in units:
-        body = "\n".join(
-            b["p"] if "p" in b else "\n".join("| " + " | ".join(r) + " |" for r in b["t"])
-            for b in u["blocks"]
-        )
+        body = "\n".join(map(block_text, u["blocks"]))
         (tmp / f"unit_{u['n']:03d}.txt").write_text(f"[{u['label']}]\n{body}\n", encoding="utf-8")
     shutil.rmtree(dst, ignore_errors=True)
     tmp.rename(dst)
@@ -636,7 +822,6 @@ def outline(units, figs):
 
 def span(c, d):
     """章の範囲の本文 [{sid, unit(blocks は範囲内だけ)}]。同じページに 2 つの章があるときは heading / until の行で分ける"""
-    norm = lambda s: re.sub(r"\s", "", s or "")
     out = []
     for s in d["source"]:
         src = load(c, s["id"])
@@ -646,8 +831,9 @@ def span(c, d):
             die(f"ch{d['n']:02d}: 資料 {s['id']} の範囲 {a}〜{z} がおかしい(1〜{len(by)})")
         for n in range(a, z + 1):
             bs = by[n]["blocks"]
-            at = lambda key: next(
-                (i for i, b in enumerate(bs) if norm(b.get("p")).startswith(norm(key))), None
+            at = lambda key, bs=bs: next(
+                (i for i, b in enumerate(bs) if norm(b.get("p")).startswith(norm(key))),
+                None,
             )
             i = at(s["heading"]) if n == a and s.get("heading") else None
             j = at(s["until"]) if n == z and s.get("until") else None
@@ -665,16 +851,14 @@ def opening_shot(c, d, dst):
     cfg, src = c.sources[s["id"]], load(c, s["id"])
     u = next(x for x in src["units"] if x["n"] == s.get("from", 1))
     dst.parent.mkdir(parents=True, exist_ok=True)
-    cite = cfg.get("cite") or f"出典: {cfg.get('title') or c.title}"
+    cite = credit(c, cfg)
     if src["type"] == "web":
         shutil.copy(folder(c, s["id"]) / f"shot_{u['n']}.png", dst)
         return (u["y"] if u["n"] > 1 else 0), cite
     y = u["y"]
     if s.get("heading"):
-        key = re.sub(r"\s", "", s["heading"])
-        y = next(
-            (b["y"] for b in u["blocks"] if re.sub(r"\s", "", b.get("p", "")).startswith(key)), y
-        )
+        key = norm(s["heading"])
+        y = next((b["y"] for b in u["blocks"] if norm(b.get("p")).startswith(key)), y)
     im = pdf_image(c, paged(c, s["id"]), u["n"])
     h = min(im.width * 0.735, im.height)  # 表紙の枠の縦横の比に合わせる
     top = min(max(y * im.height - h * 0.2, 0), im.height - h)

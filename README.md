@@ -54,6 +54,7 @@ Some choices depend on the material and the audience, so sciolist asks instead o
 - [digesta](https://github.com/tell-k/digesta) 0.20.0 or later, which builds the videos
 - A Gemini API key for narration and background music (shared with digesta's settings). Without it, macOS voices are used and there is no music (required on Linux)
 - LibreOffice, only for PowerPoint and Word sources
+- tesseract with Japanese data (`jpn`, `jpn_vert`), only for scanned PDFs
 - Google Chrome, for the screenshots in the "how to use" video (optional)
 
 ## Install
@@ -86,7 +87,9 @@ Pass one source, several, or a whole folder.
 
 ## Rights to the source
 
-Videos include figures and page images from the source, and the page includes its text. What is allowed for personal study and for distribution differs, so check the terms of the source. A page without the source text is not created by default. Ask for it when you need one (`page --share`).
+The deliverable is one zip for your own use (`pack`). It holds the videos, the page, and every source file you passed in, and the page lets you search the source text. Scanned PDFs get their text by OCR, and the page says that it may contain errors. Source files and text are never left out silently because of what the source is or what its terms say. They are left out only when you are asked and say so, and the date and reason are recorded in `course.yaml`.
+
+When you say you will hand the course to others, a separate zip without the source files and text is made (`pack --share`). Figures and page images shown in the videos remain in it, so check the terms of the source before distributing.
 
 ## Limitations
 

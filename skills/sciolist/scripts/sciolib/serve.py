@@ -29,9 +29,10 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path = unquote(urlsplit(self.path).path)
         files = {p.name: p for p in self.out.iterdir() if p.suffix in (".html", ".mp4", ".pdf")}
+        # 後ろは 0.4.2 までの名前
         name = path[len(self.prefix) :] or (
             "index.html" if "index.html" in files else "視聴と感想.html"
-        )  # 後ろは 0.4.2 までの名前
+        )
         if not path.startswith(self.prefix) or name not in files:
             return self.send_error(404)
         size = files[name].stat().st_size

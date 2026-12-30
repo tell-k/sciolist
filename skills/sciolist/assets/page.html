@@ -549,6 +549,10 @@
         font-size: 14px;
         overflow-x: auto;
       }
+      .ocr-note {
+        color: #9a6700;
+        font-size: 13px;
+      }
       .piece.book .inner {
         border-left-color: #57606a;
       }
@@ -864,7 +868,12 @@
         const { video: scenes = [], book = [] } = ch;
         const groups = [
           ["video", "動画の文字起こし", "場面", scenes.map((s) => ({ name: s.h, ps: [s.s], t: s.t }))],
-          ["book", "原典の本文", "か所", book.map((b) => ({ name: b.page, ps: b.ps, p: b.link }))],
+          [
+            "book",
+            "原典の本文",
+            "か所",
+            book.map((b) => ({ name: b.page, ps: b.ps, p: b.link, read: b.ocr != null ? "OCR" : b.typed ? "書き起こし" : "" })),
+          ],
         ].filter(([kind]) => DATA.scripts.includes(kind));
         for (const [kind, label, unit, items] of groups) {
           if (!items.length) continue;
@@ -874,7 +883,7 @@
           const top = group.firstChild;
           top.children[0].textContent = label;
           top.children[1].textContent = `${items.length} ${unit}`;
-          const els = items.map(({ name, ps, t, p: page }) => {
+          const els = items.map(({ name, ps, t, p: page, read }) => {
             const el = document.createElement("details");
             el.className = `piece ${kind}`;
             el.innerHTML = `<summary><span class="name"></span></summary><div class="inner"></div>`;
@@ -890,6 +899,19 @@
               );
             }
             if (page) head.append(pdfLink(page, "原典で開く"));
+            if (read) {
+              const mark = document.createElement("span");
+              mark.className = "kind book";
+              mark.textContent = read;
+              head.firstChild.before(mark);
+              const note = document.createElement("p");
+              note.className = "ocr-note";
+              note.textContent =
+                read === "OCR"
+                  ? `${name} の画像から OCR で読み取った本文です。誤りがありえます。元の PDF と照合してください。`
+                  : `${name} の画像を見て書き起こした本文です。誤りがありえます。原典と照合してください。`;
+              inner.append(note);
+            }
             for (const b of ps) {
               if (typeof b === "string") {
                 const p = document.createElement("p");

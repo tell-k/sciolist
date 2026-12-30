@@ -1,11 +1,15 @@
 """視聴と感想のページ(output/index.html)を、設定(course.yaml の page)とデータから作る"""
 
-import html, json, os, re, shutil, subprocess
+import html
+import json
+import os
+import re
+import shutil
 from pathlib import Path
 from urllib.parse import quote
 
 from . import ingest, text
-from .common import ASSETS, die, plain
+from .common import ASSETS, die, dur, plain
 
 NAME = "index.html"
 OLD_NAME = "視聴と感想.html"  # 0.4.2 まで
@@ -59,26 +63,6 @@ def config(c):
     return cfg
 
 
-def dur(f):
-    return float(
-        subprocess.run(
-            [
-                "ffprobe",
-                "-v",
-                "error",
-                "-show_entries",
-                "format=duration",
-                "-of",
-                "csv=p=0",
-                str(f),
-            ],
-            capture_output=True,
-            text=True,
-            check=True,
-        ).stdout
-    )
-
-
 def hm(sec):
     m = max(1, round(sec / 60))
     return f"約{m // 60}時間{m % 60}分" if m >= 60 else f"約{m}分"
@@ -90,7 +74,7 @@ def times(c, d):
     if not f.exists():
         return t
     for mm, ss, name in re.findall(
-        r"^\s*(\d+):([\d.]+)\s+(\S+)", f.read_text(encoding="utf-8"), re.M
+        r"^\s*(\d+):([\d.]+)\s+(\S+)", f.read_text(encoding="utf-8"), re.MULTILINE
     ):
         m = re.fullmatch(r"t(\d+?)(\d)_(\d+)", name)
         t[f"t{m[1]}-{int(m[2]) + 1}.{int(m[3]) + 1}" if m else name.removeprefix("c_")] = round(
@@ -99,10 +83,10 @@ def times(c, d):
     return t
 
 
-def scenes(c, raw, has_video):
-    """動画の文字起こし(ナレーションの原稿) [{h: 見出し, t: 秒, s: 文}]"""
+def scenes(c, raw, built, has_video):
+    """動画の文字起こし(ナレーションの原稿) [{h: 見出し, t: 秒, s: 文}]。built は text.build の結果"""
     d = text.prepare(c, raw)
-    _, cuts, narr = text.build(c, d)
+    _, cuts, narr = built
     heads = {
         "opening": "オープニング",
         "outro": "締め",
@@ -121,6 +105,63 @@ def scenes(c, raw, has_video):
         print(f"注意: ch{d['n']:02d} の時刻が分からない場面: {', '.join(lost)}")
     names = sorted(narr, key=tm.get) if all(k in tm for k in narr) else list(narr)
     return [{"h": heads.get(k, k), "t": tm.get(k), "s": narr[k]} for k in names]
+
+
+# 章の本文がこれより短い(全体の字数、1 ページか 1 見出しあたりの字数)ときは、取り込みの失敗とみなす
+MIN_BOOK, MIN_BOOK_EACH = 100, 30
+
+
+def omitted(cfg, what):
+    """資料の設定に、ユーザーが外すと答えた記録(omit の text か file)があれば、それを返す。日付か理由が欠けていれば止める"""
+    omit = cfg.get("omit") or {}
+    if not isinstance(omit, dict) or set(omit) - {"text", "file"}:
+        die("sources の omit に書けるのは text(視聴ページの本文)と file(zip に入れる元資料)")
+    rec = omit.get(what)
+    if rec is not None and not (isinstance(rec, dict) and rec.get("date") and rec.get("reason")):
+        die(f"sources の omit の {what} には、ユーザーが外すと答えた日(date)と理由(reason)を書く")
+    return rec
+
+
+def embeds(cfg):
+    """この資料の本文を視聴ページに入れるか"""
+    return bool(cfg.get("embed_text", True)) and not omitted(cfg, "text")
+
+
+def book_problems(c, cfg):
+    """本文を入れる設定なのに、原典の本文がないか、極端に短い章の一覧"""
+    out = []
+    if "book" not in cfg["scripts"]:
+        return out
+    for d in c.chapters:
+        for s in d["source"]:
+            if not embeds(c.sources[s["id"]]):
+                continue
+            where = f"{d['label']} {plain(d['title'])}(資料 {s['id']})"
+            if not (ingest.folder(c, s["id"]) / "source.json").exists():
+                out.append(f"{where}: 原典の本文がない(資料をまだ取り込んでいない。ingest する)")
+                continue
+            units = ingest.load(c, s["id"])["units"]
+            a, z = s.get("from", 1), s.get("to", s.get("from", len(units)))
+            got = {
+                x["unit"]["n"]: sum(
+                    len(b["p"]) if "p" in b else sum(len(v) for r in b["t"] for v in r)
+                    for b in x["unit"]["blocks"]
+                )
+                for x in ingest.span(c, {**d, "source": [s]})
+            }
+            total, count = sum(got.values()), z - a + 1
+            if total < MIN_BOOK or total / count < MIN_BOOK_EACH:
+                thin = [u["label"] for u in units if a <= u["n"] <= z and got.get(u["n"], 0) < 20]
+                out.append(
+                    f"{where}: 原典の本文が{'ない' if not total else '極端に短い'}({count} か所で {total} 字)"
+                    + (
+                        f"。ほとんど字のないところ: {'、'.join(thin[:12])}"
+                        + (" …" if len(thin) > 12 else "")
+                        if thin
+                        else ""
+                    )
+                )
+    return out
 
 
 def source_names(c):
@@ -146,7 +187,7 @@ def source_link(c, sid, unit, share):
     cfg = c.sources[sid]
     if cfg["type"] == "web":
         return unit["link"]
-    if share:
+    if share or omitted(cfg, "file"):
         return (
             cfg["url"] + unit["link"]
             if str(cfg.get("url", "")).lower().split("?")[0].endswith(".pdf")
@@ -157,12 +198,8 @@ def source_link(c, sid, unit, share):
 
 def link_sources(c):
     for sid, name in source_names(c).items():
-        cfg, dst, old = c.sources[sid], c.out / name, c.out / f"原典_{sid}.pdf"
-        src = (
-            c.root / ingest.paged(c, sid)["path"]
-            if ingest.form(cfg) == "pdf"
-            else ingest.folder(c, sid) / "doc.html"
-        )
+        dst, old = c.out / name, c.out / f"原典_{sid}.pdf"
+        src = ingest.viewed(c, sid)
         if dst.is_symlink():
             dst.unlink()
         if not dst.exists():
@@ -194,7 +231,7 @@ def chapter(c, cfg, d, share, videos):
     file = c.video_name(d) if (c.out / c.video_name(d)).exists() else None
     if file:
         videos.append(c.out / file)
-    ready = d["written"] and text.check(c, d)[4]
+    built = d["written"] and text.check(c, d)[4]
     got = {
         "id": f"ch{d['n']:02d}",
         "title": f"{d['label']} {plain(d['title'])}",
@@ -204,9 +241,9 @@ def chapter(c, cfg, d, share, videos):
         "summary": " ".join(str(d.get("gist") or text.unfold(d).get("summary") or "").split()),
         "source": [],
         "book": [],
-        "video": scenes(c, d, bool(file)) if ready else [],
+        "video": scenes(c, d, built, bool(file)) if built else [],
     }
-    for i, s in enumerate(d["source"]):
+    for s in d["source"]:
         f = ingest.folder(c, s["id"]) / "source.json"
         if not f.exists():
             continue
@@ -224,13 +261,20 @@ def chapter(c, cfg, d, share, videos):
                     else f"{src.get('title') or s['id']}({place})",
                 }
             )
-        if src.get("embed_text", True) and not share and "book" in cfg["scripts"]:
+        if embeds(src) and not share and "book" in cfg["scripts"]:
             many = len(c.sources) > 1
             got["book"] += [
                 {
+                    **(
+                        {"ocr": x["unit"]["ocr"]}
+                        if "ocr" in x["unit"]
+                        else {"typed": True}
+                        if x["unit"].get("typed")
+                        else {}
+                    ),
                     "page": (f"{src.get('title') or s['id']}: " if many else "")
                     + x["unit"]["label"],
-                    "link": source_link(c, s["id"], x["unit"], share),
+                    "link": source_link(c, s["id"], x["unit"], False),
                     "ps": [b.get("p") or {"t": b["t"], "h": b["h"]} for b in x["unit"]["blocks"]],
                 }
                 for x in spans
@@ -238,11 +282,10 @@ def chapter(c, cfg, d, share, videos):
     return got
 
 
-def intro(c, cfg, chapters, videos, share):
+def intro(c, cfg, chapters, count, total):
     """冒頭の案内。course.yaml の page.texts に同じ名前の文(HTML)を書けば、それに差し替わる"""
     has_book = any(x["book"] for x in chapters)
     on = lambda k: k in cfg["header"]
-    total = sum(map(dur, videos))
     label = c.apply.get("label") if c.apply.get("mode") == "add" else None
     howto = next((x for x, d in zip(chapters, c.chapters) if d["kind"] == "howto"), None)
     body = {
@@ -250,10 +293,10 @@ def intro(c, cfg, chapters, videos, share):
         "videos": "ここに並ぶ動画は、資料を要約して解説したものです。正確な記述は原典を見てください。"
         + (f"「{esc(label)}」と付いた箇所は、資料ではなく解説側の補足です。" if label else ""),
         "time": (
-            f"<strong>全部見るのにかかる時間の目安:</strong> {len(videos)} 本で合計 {hm(total)}(1x)。1.25x で{hm(total / 1.25)}、1.5x で{hm(total / 1.5)}、2x で{hm(total / 2)}です。"
+            f"<strong>全部見るのにかかる時間の目安:</strong> {count} 本で合計 {hm(total)}(1x)。1.25x で{hm(total / 1.25)}、1.5x で{hm(total / 1.5)}、2x で{hm(total / 2)}です。"
             + ("速度はヘッダーの「再生速度」でまとめて変えられます。" if on("rate") else "")
         )
-        if videos
+        if count
         else "<strong>全部見るのにかかる時間の目安:</strong> 動画ができると、ここに出ます。",
         "search": (
             "<strong>検索:</strong> 右上の検索で、動画の文字起こし"
@@ -274,7 +317,7 @@ def intro(c, cfg, chapters, videos, share):
         )
         if on("export")
         else "",
-        "rights": "<strong>取り扱い:</strong> このページは原典の本文を含みます。人に渡すときは、資料の利用条件を確かめてください。"
+        "rights": "<strong>取り扱い:</strong> このページは原典の本文を含む、本人用です。人に渡すときは、本文と元資料を除いた配布用を作ってください。"
         if has_book
         else "",
         "links": "",
@@ -293,6 +336,18 @@ def intro(c, cfg, chapters, videos, share):
             out.append(f"<ul>{links}</ul>" if links else "")
         elif t:
             out.append(f"<p>{t}</p>")
+    # 機械や目で読み取った本文があることは、案内の設定にかかわらず出す
+    read = [b for x in chapters for b in x["book"] if "ocr" in b or b.get("typed")]
+    if any("ocr" in b for b in read):
+        out.append(
+            f'<p class="ocr-note"><strong>OCR で読み取った本文:</strong> 原典の本文のうち「OCR」の印が付いた {sum("ocr" in b for b in read)} か所は、ページの画像から機械で読み取ったものです。'
+            "誤りがありえます。それぞれに付いているページ番号から元の PDF を開いて、照合してください。</p>"
+        )
+    if any(b.get("typed") for b in read):
+        out.append(
+            f'<p class="ocr-note"><strong>画像から書き起こした本文:</strong> 「書き起こし」の印が付いた {sum(bool(b.get("typed")) for b in read)} か所は、ページの画像を見て書き起こしたものです。'
+            "誤りがありえます。ページ番号から原典を開いて、照合してください。</p>"
+        )
     return f'<div class="intro">{"".join(out)}</div>' if any(out) else ""
 
 
@@ -304,6 +359,7 @@ def make(c, draft=False, share=False, to=None):
     c.out.mkdir(exist_ok=True)
     videos = []
     chs = [chapter(c, cfg, d, share, videos) for d in c.chapters]
+    total = sum(map(dur, videos))
     lost = [x["title"] for x in chs if not x["file"]]
     if lost and not draft:
         die("動画がまだない章がある(下書きなら --draft): " + "、".join(lost))
@@ -313,6 +369,9 @@ def make(c, draft=False, share=False, to=None):
         print(
             "注意: 資料の説明がない(course.yaml の page.texts.about に、誰がいつ出した何の資料かを書く)"
         )
+    if not draft and not share and not to:
+        for x in book_problems(c, cfg):
+            print(f"注意: {x}")
     data = {
         "title": c.title,
         "key": c.cfg.get("key") or c.root.name,
@@ -327,7 +386,7 @@ def make(c, draft=False, share=False, to=None):
     own, css = c.root / "page.html", c.root / "page.css"
     fill = {
         "TITLE": esc(cfg["title"]),
-        "INTRO": intro(c, cfg, chs, videos, share),
+        "INTRO": intro(c, cfg, chs, len(videos), total),
         "accent": cfg["accent"],
         "bg": cfg["bg"],
         "width": str(int(cfg["width"])),
@@ -336,6 +395,9 @@ def make(c, draft=False, share=False, to=None):
     }
     tpl = (own if own.exists() else ASSETS / "page.html").read_text(encoding="utf-8")
     page = re.sub(r"\{\{(" + "|".join(fill) + r")\}\}", lambda m: fill[m[1]], tpl)
+    if to:
+        to.write_text(page, encoding="utf-8")
+        return to, data
     dst = c.out / (
         "視聴と感想_下書き.html"
         if draft and lost
@@ -343,13 +405,10 @@ def make(c, draft=False, share=False, to=None):
         if share
         else NAME
     )
-    if to:
-        to.write_text(page, encoding="utf-8")
-        return to, data
     dst.write_text(page, encoding="utf-8")
     print(
         f"視聴ページ: {len(chs)} 章、動画 {len(videos)} 本"
-        + (f"({hm(sum(map(dur, videos)))})" if videos else "")
+        + (f"({hm(total)})" if videos else "")
         + f"、場面 {sum(len(x['video']) for x in chs)}、原典の本文 {sum(len(x['book']) for x in chs)} か所 → {dst}"
     )
     if dst.name == NAME and (c.out / OLD_NAME).exists():

@@ -5,7 +5,11 @@
 # ///
 """asr.py check-narration の出力(原稿 / 聞取)を読みで比べ、違う箇所だけを出す。 usage: narrdiff.py <出力ファイル> …"""
 
-import difflib, re, sys
+import difflib
+import re
+import sys
+from pathlib import Path
+
 import pykakasi
 
 K = pykakasi.kakasi()
@@ -16,9 +20,9 @@ def kana(t):
 
 
 for f in sys.argv[1:]:
-    txt = open(f, encoding="utf-8").read()
+    txt = Path(f).read_text(encoding="utf-8")
     n = 0
-    for name, src, heard in re.findall(r"^(\S+)\n  原稿: (.*)\n  聞取: (.*)$", txt, re.M):
+    for name, src, heard in re.findall(r"^(\S+)\n  原稿: (.*)\n  聞取: (.*)$", txt, re.MULTILINE):
         a, b = kana(src), kana(heard)
         ds = [
             (a[i1:i2], b[j1:j2])

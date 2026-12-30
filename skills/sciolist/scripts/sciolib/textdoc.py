@@ -1,6 +1,9 @@
 """Markdown とテキストを、1 枚の HTML にする(ingest が、Web ページと同じように読む)"""
 
-import base64, mimetypes, re
+import base64
+import itertools
+import mimetypes
+import re
 from html import escape, unescape
 from pathlib import Path
 from urllib.parse import unquote
@@ -30,7 +33,7 @@ def read(path):
 
 def local_image(doc, src):
     """文中の画像のうち、資料と同じフォルダの中にあるもの"""
-    if not src or re.match(r"[a-z][a-z0-9+.-]*:|/|#", src, re.I):
+    if not src or re.match(r"[a-z][a-z0-9+.-]*:|/|#", src, re.IGNORECASE):
         return None
     f = (doc.parent / unquote(src.split("?")[0].split("#")[0])).resolve()
     return (
@@ -47,7 +50,7 @@ def parser():
 
 
 def parse(text):
-    return parser().parse(re.sub(r"\A---\n.*?\n---\n", "", text, flags=re.S))
+    return parser().parse(re.sub(r"\A---\n.*?\n---\n", "", text, flags=re.DOTALL))
 
 
 def images(doc):
@@ -65,7 +68,7 @@ def images(doc):
 
 def bare(s):
     """HTML のタグを外して、中の文字だけにする"""
-    s = re.sub(r"<!--.*?-->|<(script|style)\b.*?</\1\s*>", "", s, flags=re.S | re.I)
+    s = re.sub(r"<!--.*?-->|<(script|style)\b.*?</\1\s*>", "", s, flags=re.DOTALL | re.IGNORECASE)
     return escape(unescape(re.sub(r"<[^>]*>", " ", s)).strip())
 
 
@@ -81,7 +84,7 @@ def markdown(doc, text):
             t.content = f"<p>{body}</p>\n" if body else ""
         for x in t.children or []:
             if x.type == "html_inline":
-                x.content = "<br>" if re.match(r"<br\b", x.content, re.I) else ""
+                x.content = "<br>" if re.match(r"<br\b", x.content, re.IGNORECASE) else ""
             elif x.type == "image":
                 src = str(x.attrGet("src") or "")
                 if f := local_image(doc, src):
@@ -91,7 +94,10 @@ def markdown(doc, text):
                     )
                 else:
                     lost.append(src)
-                    x.type, x.content = "text", f"(画像: {x.content})" if x.content else ""
+                    x.type, x.content = (
+                        "text",
+                        f"(画像: {x.content})" if x.content else "",
+                    )
     warns = []
     if lost:
         warns.append(
@@ -106,7 +112,7 @@ def plain(text):
     """見出しの印がない文書。(HTML, 注意)"""
     secs, cur, blank, buf = [], ["", []], True, ""  # cur は [見出し, 段落の一覧]
     lines = [*(x.strip() for x in text.split("\n")), "", ""]
-    for line, after in zip(lines, lines[1:]):
+    for line, after in itertools.pairwise(lines):
         if (
             line
             and blank
