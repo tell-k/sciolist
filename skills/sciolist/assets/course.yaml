@@ -50,10 +50,11 @@ extras:
   howto: true        # 使い方(最初に置く)
   next: true         # 次に読むもの(最後に置く。資料に載っているものだけを紹介する)
 
-# スライドのデザイン。sciolist.py preview で見本を作って決める。書き方は references/design.md
+# 動画のデザイン。資料の見た目から教材ごとのテーマを書き起こし、sciolist.py preview で見本を作って決める。書き方は references/design.md
 design:
   accent: "#2457a6"
   font: bizud        # bizud / noto / zenmaru
+  # theme: themes/a.css   # 教材ごとの見た目(CSS)
 
 # 視聴ページの構成。sciolist.py page --draft で下書きを見て決める。書き方は references/page.md
 page: {}

@@ -31,6 +31,7 @@ argument-hint: "<教材のフォルダ> [資料のファイル、フォルダ、
 ├── sources/           資料のファイル
 ├── bgm.wav            全部の動画で使う曲(最初のビルドで作る)
 ├── page.css           視聴ページの見た目の追加(任意)
+├── themes/<名前>.css   動画の見た目(教材ごとのテーマ)
 ├── styles/、chNN/、work/   自動で作る
 └── output/            動画、index.html(視聴と感想のページ)、成果物の zip
 ```
@@ -78,7 +79,7 @@ uv run "$SK/scripts/sciolist.py" <command> <教材> [options]
 |---|---|---|
 | `apply` | 誰が見るか。読み手の仕事への置き換え(「Web開発に置き換えると」のようなスライド)を入れるか。入れるなら、何に置き換えるか、札の文言、避ける話題 | `references/planning.md` |
 | `outline` | 何本に、どう分けるか。使い方(最初)と「次に読むもの」(最後)の動画は、既定で付ける。章立ての表に入れて見せる。資料が短くて要らなそうなときだけ、外すかを尋ねる | `references/planning.md` |
-| `design` | 見本の画像を見せて、色・書体・雰囲気 | `references/design.md` |
+| `design` | 資料の見た目から、その教材だけのテーマを 2〜3 案書き起こし、見本の画像を見せて決める。色違いの同じ画面にしない | `references/design.md` |
 | `page` | 下書きのページを見せて、案内の項目、章の中の並び、目次のまとめ方、要らない操作 | `references/page.md` |
 
 - 置き換えの題材は、資料と読み手によって変わる。前の教材や、会話から推測した職業を、そのまま使わない。候補を 2〜3 個添えて尋ねる。
@@ -116,7 +117,7 @@ uv run "$SK/scripts/sciolist.py" <command> <教材> [options]
 |---|---|---|
 | 言い回し、内容、クイズ | `src/chNN.yaml` | `check` → `build NN` |
 | 置き換えの題材を変える、やめる | `course.yaml` の `apply` と、`apply: true` のスライド。やめるなら `mode: none` だけでよい | `build` |
-| 色、書体、雰囲気 | `course.yaml` の `design` | `preview` で見せる → `build`(音声はそのまま) |
+| 色、書体、雰囲気、動画の見た目 | `course.yaml` の `design` と、テーマの CSS(`design.theme`) | `preview` で見せる → `build`(音声はそのまま) |
 | ページの構成、案内の文 | `course.yaml` の `page` | `page`(動画はそのまま) |
 | 並べ替え、改題、章の追加 | `course.yaml` の `chapters`。`n` は変えない | 並べ替えは `page`、題名は `build NN` |
 | 読み | `digesta.md` の用語集(全体)、`yomi`(その章だけ) | `build NN` |

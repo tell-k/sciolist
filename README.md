@@ -43,7 +43,7 @@ Some choices depend on the material and the audience, so sciolist asks instead o
 |---|---|---|
 | Application | Which line of work the ideas are translated into for the audience (or none) | Only those slides are rebuilt |
 | Outline | How many videos, and how the source is split | Reordering needs no rebuild |
-| Design | Colors, typeface and mood, from a rendered sample sheet | Video is redrawn, narration is kept |
+| Design | A video theme written for each course to match the look of the source, chosen from rendered sample sheets | Video is redrawn, narration is kept |
 | Page | Sections and their order, from a draft page | Videos are kept |
 
 ## Requirements
