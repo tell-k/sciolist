@@ -200,7 +200,23 @@ class TestThemeFonts:
         # assert
         assert actual == []
 
-    @pytest.mark.parametrize("fonts", ["[a, b]", "{A.ttf: [a, A]}", "{A.ttf: a}"])
+    @pytest.mark.parametrize(
+        "fonts",
+        [
+            "[a, b]",
+            "{A.ttf: [a, A]}",
+            "{A.ttf: a}",
+            "{../A.ttf: [a, A, 700]}",
+            "{A.ttf: [a, A, 700, ../B.ttf]}",
+            "{A.ttf: [../a, A, 700]}",
+            "{A.ttf: [1, A, 700]}",
+            '{A.ttf: [a, "A\\"}", 700]}',
+            "{A.ttf: [a, 1, 700]}",
+            "{A.ttf: [a, A, bold]}",
+            "{A.ttf: [a, A, 7000]}",
+            "{1: [a, A, 700]}",
+        ],
+    )
     def test_stops_on_bad_shape(self, target, fonts):
         # act
         with pytest.raises(SystemExit) as e:

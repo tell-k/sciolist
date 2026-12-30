@@ -202,9 +202,23 @@ def theme_fonts(css):
         fonts = None  # ふつうのコメント
     if fonts is None:
         return []
-    if not isinstance(fonts, dict) or not all(
-        isinstance(v, list) and len(v) in (3, 4) for v in fonts.values()
-    ):
+    file = r"[A-Za-z0-9_-]+(\[[A-Za-z0-9,]+\])?\.(ttf|otf)"
+
+    def ok(k, v):
+        # ファイル名とフォルダは、書体の置き場所と取得先の URL になる。パスの区切りを通さない
+        return (
+            isinstance(v, list)
+            and len(v) in (3, 4)
+            and all(isinstance(x, str) and re.fullmatch(file, x) for x in (k, *v[3:]))
+            and isinstance(v[0], str)
+            and re.fullmatch(r"[a-z0-9]+", v[0])
+            and isinstance(v[1], str)
+            and re.fullmatch(r"[A-Za-z0-9 ]+", v[1])
+            and type(v[2]) is int
+            and 100 <= v[2] <= 900
+        )
+
+    if not isinstance(fonts, dict) or not all(ok(k, v) for k, v in fonts.items()):
         die(
             "テーマの fonts は {ファイル名: [Google Fonts のフォルダ, 書体の名前, 太さ]} の形で書く"
             "(例: ShipporiMincho-Bold.ttf: [shipporimincho, Shippori Mincho, 700])"
