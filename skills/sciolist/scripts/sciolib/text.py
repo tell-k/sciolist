@@ -1,17 +1,29 @@
 """章の原稿(src/chNN.yaml)から、digesta 用のテキスト(chNN/digest/ の episode.yaml, cuts.yaml, narration.md)を作る"""
 
-import hashlib, json, re, shutil
-
-import yaml
+import hashlib
+import json
+import re
+import shutil
 
 from . import ingest
-from .common import ASSETS, die, frontmatter, plain
+from .common import ASSETS, die, dump, frontmatter, plain
 
 CPS = 5.1  # 等倍のナレーションの速さの目安(字/秒)。実測(2,581 字で 8:57)に合わせた
 COUNT = 4.7  # クイズのカウントダウン(ナレーションのないスライド)の長さ(秒)
 AZ = "ABCDEF"
 PROSE = {"say", "summary", "opening", "say_a", "say_q", "outro_say"}
-COLORS = ("blue", "teal", "orange", "coral", "green", "magenta", "sky", "navy", "yellow", "purple")
+COLORS = (
+    "blue",
+    "teal",
+    "orange",
+    "coral",
+    "green",
+    "magenta",
+    "sky",
+    "navy",
+    "yellow",
+    "purple",
+)
 LAYOUTS = ("flow", "table")
 EXTRA = "原典にはない紹介"
 
@@ -82,7 +94,7 @@ def figure(c, d, f):
         if sid not in c.sources:
             die(f"{where}: どの資料の図か分からない(source に資料の名前を書く)")
         cfg, src = c.sources[sid], ingest.load(c, sid)
-        cite = cfg.get("cite") or f"出典: {cfg.get('title') or c.title}"
+        cite = ingest.credit(c, cfg)
         unit = lambda n: next((u["label"] for u in src["units"] if u["n"] == n), "")
         if "n" in f:
             g = src["figs"].get(str(f["n"]))
@@ -225,7 +237,12 @@ def build(c, d, media=None):
                     "slides": [
                         {**base, "layout": "quiz"},
                         {**base, "layout": "countdown"},
-                        {**base, "layout": "answer", "answer": q["answer"], "why": q["why"]},
+                        {
+                            **base,
+                            "layout": "answer",
+                            "answer": q["answer"],
+                            "why": q["why"],
+                        },
                     ],
                 }
             )
@@ -336,8 +353,8 @@ def check(c, raw):
     if raw["kind"] == "next":
         w += [
             f"page_html の一覧に「原典 p.…」か「{EXTRA}」がない: {plain(x)[:30]}"
-            for x in re.findall(r"<li>(.*?)</li>", raw.get("page_html") or "", re.S)
-            if "原典" not in plain(re.sub(r"<a\b.*?</a>", "", x, flags=re.S))
+            for x in re.findall(r"<li>(.*?)</li>", raw.get("page_html") or "", re.DOTALL)
+            if "原典" not in plain(re.sub(r"<a\b.*?</a>", "", x, flags=re.DOTALL))
         ]
     if marked and mode not in ("add", "none"):
         e.append(
@@ -377,7 +394,8 @@ def check(c, raw):
     if len(spots) > 2 and len(set(spots)) == 1:
         w.append("quiz の正解の位置が全部同じ")
     if re.search(
-        r"次は、?第|次の(動画|章)(は|で)", f"{raw.get('outro_say', '')}{raw.get('outro_bye', '')}"
+        r"次は、?第|次の(動画|章)(は|で)",
+        f"{raw.get('outro_say', '')}{raw.get('outro_bye', '')}",
     ):
         w.append("締めで次の動画を案内している(並べ替えると食い違う)")
     if re.fullmatch(
@@ -387,8 +405,7 @@ def check(c, raw):
     if e:
         return e, w, 0, 0, None
     d = prepare(c, raw)
-    for s in raw["source"]:
-        ingest.span(c, {**raw, "source": [s]})
+    ingest.span(c, raw)
     got = build(c, d)
     narr = got[2]
     chars, slides = sum(map(len, narr.values())), sum(k.startswith("t") for k in narr)
@@ -404,10 +421,6 @@ def check(c, raw):
 
 
 # ---------- 書き出し ----------
-def dump(o):
-    return yaml.safe_dump(o, allow_unicode=True, sort_keys=False, width=1000)
-
-
 def put(path, text):
     """中身が変わったときだけ書く"""
     if not path.exists() or path.read_text(encoding="utf-8") != text:

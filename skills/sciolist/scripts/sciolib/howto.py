@@ -5,12 +5,12 @@ import json
 import yaml
 
 from . import page
-from .common import ASSETS, die
+from .common import ASSETS, die, dump
 
 SAMPLE = "ここまでの話は、いまの仕事にも当てはまる。\n疑問: 例外があるときは、どう進めるとよい?"
 
 
-def features(c, cfg, chs):
+def features(cfg, chs):
     got = set(cfg["header"])
     got |= {"book"} if any(x["book"] for x in chs) else set()
     return got | ({"source"} if any(x["source"] for x in chs) else set())
@@ -43,7 +43,10 @@ def manuscript(c, feats):
             "sub": "感想の保存",
             "say": "次は、感想の残しかたです。",
         }
-    return {"shot": {"img": "work/howto/top.png", "credit": "画面: 視聴と感想のページ"}, **d}
+    return {
+        "shot": {"img": "work/howto/top.png", "credit": "画面: 視聴と感想のページ"},
+        **d,
+    }
 
 
 def capture(c, target):
@@ -70,9 +73,10 @@ def capture(c, target):
         with sync_playwright() as p:
             try:  # 動画の絵を出すには、H.264 を再生できる Chrome が要る
                 b = p.chromium.launch(
-                    channel="chrome", args=["--autoplay-policy=no-user-gesture-required"]
+                    channel="chrome",
+                    args=["--autoplay-policy=no-user-gesture-required"],
                 )
-            except Exception:
+            except Exception:  # noqa: BLE001 Playwright の失敗は種類を問わず注意にする
                 print("注意: Google Chrome がないので、画面の中の動画が黒く写ることがある")
                 b = p.chromium.launch()
             cx = b.new_context(viewport={"width": 1200, "height": 882}, device_scale_factor=2)
@@ -149,7 +153,8 @@ def make(c, shots_only=False):
     cfg = page.config(c)
     chs = [page.chapter(c, cfg, x, False, []) for x in c.chapters]
     target = next(
-        (x for x, y in zip(chs, c.chapters) if x["file"] and y["kind"] == "chapter"), None
+        (x for x, y in zip(chs, c.chapters) if x["file"] and y["kind"] == "chapter"),
+        None,
     ) or next((x for x in chs if x["file"] and x["id"] != f"ch{d['n']:02d}"), None)
     if not target:
         die("画面に写す動画がまだない。先に、ほかの章を 1 本はビルドする")
@@ -159,11 +164,5 @@ def make(c, shots_only=False):
         print(f"原稿はそのまま: {f}")
         return
     head = "# 使い方の動画の原稿。sciolist.py howto がひな形から作った。自由に直してよい(作り直すときは、このファイルを消してから howto)\n"
-    f.write_text(
-        head
-        + yaml.safe_dump(
-            manuscript(c, features(c, cfg, chs)), allow_unicode=True, sort_keys=False, width=1000
-        ),
-        encoding="utf-8",
-    )
+    f.write_text(head + dump(manuscript(c, features(cfg, chs))), encoding="utf-8")
     print(f"作成: {f}")
