@@ -3,9 +3,14 @@
 カウントダウンの場面は、クイズの章(最後の章)の t{章}{問}_1。数字の間隔は assets/x.html の countdown と同じ(場面の長さの 3 等分)。
 """
 
-import array, math, re, subprocess, wave
+import array
+import itertools
+import math
+import re
+import subprocess
+import wave
 
-from .common import die
+from .common import die, dur
 
 RATE = 48000
 LAND = 0.12  # 数字が現れ始めてから音を鳴らすまで(秒)
@@ -18,13 +23,13 @@ def times(work):
     rows = re.findall(
         r"^\s*(\d+):(\d+\.\d+)\s+(\S+) \((\d+\.\d+)s\)",
         (work / "timeline.txt").read_text(encoding="utf-8"),
-        re.M,
+        re.MULTILINE,
     )
     at = [(int(m) * 60 + float(s), name) for m, s, name, _ in rows]
     last = max(int(n[1:-3]) for _, n in at if re.fullmatch(r"t\d\d_\d", n)) if at else 0
     quiz = str(last)[0]
     out = []
-    for (t, name), (end, _) in zip(at, at[1:]):
+    for (t, name), (end, _) in itertools.pairwise(at):
         if re.fullmatch(rf"t{quiz}\d_1", name):
             out += [t + i * (end - t) / 3 + LAND for i in range(3)]
     return out
@@ -47,7 +52,11 @@ def note(hz, sec=0.45):
 def add(root, dst, count):
     """root(chNN)の動画に、count 問ぶんの音を重ねて dst に置く"""
     work = root / "digest/work"
-    src, wav, tmp = root / f"output/{root.name}_digest.mp4", work / "tick.wav", work / "tick.mp4"
+    src, wav, tmp = (
+        root / f"output/{root.name}_digest.mp4",
+        work / "tick.wav",
+        work / "tick.mp4",
+    )
     ts = times(work)
     if len(ts) != count * 3:
         die(f"{root.name}: カウントダウンが {count} 問ぶん見つからない({len(ts)} 音)")
@@ -108,15 +117,7 @@ def add(root, dst, count):
             text=True,
         ).split()
     ]
-    dur = [
-        float(
-            subprocess.check_output(
-                ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", f],
-                text=True,
-            )
-        )
-        for f in (src, tmp)
-    ]
-    if any(y - x != 1024 for x, y in zip(pts, pts[1:])) or abs(dur[0] - dur[1]) > 0.1:
-        die(f"{root.name}: 音を重ねた動画の音声がおかしい(長さ {dur})")
+    long = [dur(f) for f in (src, tmp)]
+    if any(y - x != 1024 for x, y in itertools.pairwise(pts)) or abs(long[0] - long[1]) > 0.1:
+        die(f"{root.name}: 音を重ねた動画の音声がおかしい(長さ {long})")
     tmp.replace(dst)

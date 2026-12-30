@@ -1,12 +1,12 @@
 """渡されたファイル・フォルダ・URL を見分けて sources/ に写し、course.yaml の sources に書く内容を出す"""
 
-import filecmp, re, shutil
+import filecmp
+import re
+import shutil
 from pathlib import Path
 
-import yaml
-
 from . import textdoc
-from .common import IMAGES, die, natural, read_yaml
+from .common import IMAGES, die, dump, natural, read_yaml
 
 KINDS = {
     "pdf": {".pdf"},
@@ -52,7 +52,8 @@ def add(root, items):
         for k, v in (read_yaml(root / "course.yaml").get("sources") or {}).items()
         if v.get("path") or v.get("url")
     }
-    found, skipped, pictures = [], [], []  # found は [(種類, 名前のもと, ファイルか URL)]
+    # found は [(種類, 名前のもと, ファイルか URL)]
+    found, skipped, pictures = [], [], []
     for x in items:
         if re.match(r"https?://", x):
             if x.lower().split("?")[0].endswith(".pdf"):
@@ -149,6 +150,6 @@ def add(root, items):
             out[sid] = {"type": kind, "path": to}
         out[sid] |= {"title": stem, "cite": "", "terms": "", "embed_text": True}
     print(f"資料 {len(out)} 個。course.yaml の sources に次を書き、title、cite、terms を埋める:\n")
-    print(yaml.safe_dump({"sources": out}, allow_unicode=True, sort_keys=False, width=1000))
+    print(dump({"sources": out}))
     if skipped:
         print("飛ばした(対応していない種類): " + "、".join(f.name for f in skipped))

@@ -1,6 +1,10 @@
 """教材フォルダの設定(course.yaml)と、digesta の場所"""
 
-import json, os, re, sys
+import json
+import os
+import re
+import subprocess
+import sys
 from pathlib import Path
 
 import yaml
@@ -13,9 +17,25 @@ GATES = {
     "design": "スライドのデザイン",
     "page": "視聴ページの構成",
 }
-IMAGES = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".heic", ".heif", ".tif", ".tiff", ".bmp"}
+IMAGES = {
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".webp",
+    ".gif",
+    ".heic",
+    ".heif",
+    ".tif",
+    ".tiff",
+    ".bmp",
+}
 KINDS = ("chapter", "overview", "column", "howto", "next")
-KIND_LABEL = {"overview": "全体像", "column": "コラム", "howto": "はじめに", "next": "次に読むもの"}
+KIND_LABEL = {
+    "overview": "全体像",
+    "column": "コラム",
+    "howto": "はじめに",
+    "next": "次に読むもの",
+}
 
 
 def die(msg):
@@ -45,19 +65,21 @@ def read_yaml(path):
 def frontmatter(path):
     """Markdown の冒頭の --- で挟んだ YAML"""
     m = (
-        re.match(r"^---\n(.*?)\n---\n", path.read_text(encoding="utf-8"), re.S)
+        re.match(r"^---\n(.*?)\n---\n", path.read_text(encoding="utf-8"), re.DOTALL)
         if path.exists()
         else None
     )
     return (yaml.safe_load(m[1]) or {}) if m else {}
 
 
-def merge(base, over):
-    """over を base に重ねる(辞書どうしは中身ごと)"""
-    out = dict(base)
-    for k, v in (over or {}).items():
-        out[k] = merge(out[k], v) if isinstance(v, dict) and isinstance(out.get(k), dict) else v
-    return out
+def dump(o):
+    return yaml.safe_dump(o, allow_unicode=True, sort_keys=False, width=1000)
+
+
+def dur(f):
+    """動画や音声の長さ(秒)"""
+    cmd = ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(f)]
+    return float(subprocess.run(cmd, capture_output=True, text=True, check=True).stdout)
 
 
 def digesta_dir():
@@ -78,22 +100,23 @@ def digesta_dir():
                     if x.get("installPath")
                 ]
     if not env:
+        # 最後は、隣に clone したリポジトリ(--plugin-dir で使うとき)
         cands += [
             claude / "skills/digesta",
             home / ".agents/skills/digesta",
             home / ".codex/skills/digesta",
             SKILL.parent / "digesta",
             SKILL.parents[2] / "digesta/skills/digesta",
-        ]  # 最後は、隣に clone したリポジトリ(--plugin-dir で使うとき)
+        ]
     for c in cands:
         f = c / "scripts/digestlib/narration.py"
-        if f.exists() and "def voice_ready(" in f.read_text(
-            encoding="utf-8"
-        ):  # narration_speed が入った 0.20.0 以降
+        # narration_speed が入った 0.20.0 以降
+        if f.exists() and "def voice_ready(" in f.read_text(encoding="utf-8"):
             return c
     die(
         "digesta(0.20.0 以降)が見つからない。/plugin install digesta@tell-k で入れるか、環境変数 DIGESTA に skills/digesta の場所を書く"
-        + ("\n探した場所: " + ", ".join(map(str, cands)) if cands else "")
+        + "\n探した場所: "
+        + ", ".join(map(str, cands))
     )
 
 
@@ -106,7 +129,11 @@ class Course:
         if not self.file.exists():
             die(f"{self.file} がない。先に init を実行する")
         self.cfg = read_yaml(self.file)
-        self.src, self.work, self.out = self.root / "src", self.root / "work", self.root / "output"
+        self.src, self.work, self.out = (
+            self.root / "src",
+            self.root / "work",
+            self.root / "output",
+        )
         self.title = str(self.cfg.get("title") or "").strip()
         if not self.title:
             die("course.yaml の title が空")
@@ -186,9 +213,8 @@ class Course:
         ok = self.cfg.get("approved") or {}
         return [k for k in GATES if not ok.get(k)]
 
-    def need_approval(self, *keys):
-        no = [k for k in (keys or GATES) if k in self.waiting()]
-        if no:
+    def need_approval(self):
+        if no := self.waiting():
             die(
                 "ユーザーにまだ確かめていない項目がある: "
                 + "、".join(f"{GATES[k]}({k})" for k in no)

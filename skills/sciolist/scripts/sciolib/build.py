@@ -1,6 +1,11 @@
 """動画のビルド。音声のまとめ合成 → digesta の video → カウントダウンの音 → output/ に並べて視聴ページを作る"""
 
-import hashlib, json, os, shutil, subprocess, time
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import time
 from pathlib import Path
 
 from . import design, page, text, tick
@@ -15,6 +20,7 @@ def uv(script, *args, log=None):
     r = subprocess.run(
         ["uv", "run", "--quiet", str(script), *map(str, args)],
         env=env,
+        check=False,
         text=True,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,

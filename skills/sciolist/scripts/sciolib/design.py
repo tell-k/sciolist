@@ -1,9 +1,12 @@
 """スライドのデザイン。course.yaml の design から、digesta のスタイルのフォルダ(styles/sciolist/)を作る"""
 
-import json, re, sys
+import json
+import re
+import shutil
+import sys
 
 from . import text
-from .common import ASSETS, die, digesta_dir, merge, plain, read_yaml
+from .common import ASSETS, die, digesta_dir, plain, read_yaml
 
 VAR = '"NotoSansJP[wght].ttf"'
 SUBS = f"  NotoSansJP-Bold.ttf: [notosansjp, Noto Sans JP, 700, {VAR}]"  # 字幕
@@ -110,11 +113,7 @@ def tokens(cfg):
     if font not in FONTS:
         die(f"design の font は {' / '.join(FONTS)} のどれか(いまは {font!r})")
     r = int(cfg.get("radius", 6))
-    pal = {
-        **PALETTE,
-        **({} if "blue" in (cfg.get("palette") or {}) else {"blue": acc}),
-        **(cfg.get("palette") or {}),
-    }
+    pal = {**PALETTE, "blue": acc, **(cfg.get("palette") or {})}
     warn = [
         f"{name} {c} は、白い字を載せると読みにくい(コントラスト比 {contrast(c, '#ffffff'):.1f}。4.5 以上が目安)"
         for name, c in [("accent", acc), *((k, v) for k, v in pal.items() if v != acc)]
@@ -210,7 +209,10 @@ SAMPLE = {
                             "layout": "table",
                             "heading": "比べる表",
                             "cols": ["項目", "案 A", "案 B"],
-                            "rows": [["費用", "低い", "高い"], ["早さ", "ふつう", "早い"]],
+                            "rows": [
+                                ["費用", "低い", "高い"],
+                                ["早さ", "ふつう", "早い"],
+                            ],
                             "say": "見本のナレーションです。",
                         },
                     ],
@@ -222,7 +224,11 @@ SAMPLE = {
         "say": "見本です。",
         "items": [
             {"icon": "doc", "text": "おさらいの<mark>1つ目</mark>", "sub": "補足の文"},
-            {"icon": "check", "text": "おさらいの<mark>2つ目</mark>", "sub": "補足の文"},
+            {
+                "icon": "check",
+                "text": "おさらいの<mark>2つ目</mark>",
+                "sub": "補足の文",
+            },
             {"icon": "flag", "text": "おさらいの<mark>3つ目</mark>", "sub": "補足の文"},
         ],
     },
@@ -239,7 +245,7 @@ SAMPLE = {
 }
 
 
-def preview(c, name, cfg, d=None):
+def preview(c, name, cfg):
     """見本を 1 枚に並べて work/preview/<name>.png に出す。音声は作らない"""
     from PIL import Image, ImageDraw, ImageFont
 
@@ -252,7 +258,7 @@ def preview(c, name, cfg, d=None):
     conf, js = style(c, cfg, base / name / "styles/sciolist")
     full = {**(c.cfg.get("design") or {}), **(cfg or {})}
     # 見本は、原稿のある章があればその章で、なければ決まった見本で描く
-    real = d or next(
+    real = next(
         (x for x in c.chapters if x["written"] and x["kind"] == "chapter" and text.check(c, x)[4]),
         None,
     )
@@ -260,13 +266,13 @@ def preview(c, name, cfg, d=None):
         root = text.write(c, real, conf, js)
         dd = text.prepare(c, real)
     else:
-        s = merge(SAMPLE, {"n": 0})
+        s = dict(SAMPLE)
         first = next((x for x in c.chapters if x["kind"] == "chapter"), None)
         if first and first["source"] and (c.work / "sources" / first["source"][0]["id"]).exists():
             s |= {k: first[k] for k in ("title", "label", "source")} | {
                 "part": first.get("part", "")
             }
-        root = text.write(c, {**s, "n": 0}, conf, js, root=c.root / ".preview")
+        root = text.write(c, s, conf, js, root=c.root / ".preview")
         dd = text.prepare(c, s)
     try:
         ep = Ep(root)
@@ -344,7 +350,10 @@ def preview(c, name, cfg, d=None):
         sheet = Image.new("RGB", (w * 3 + 40, cap + rows * (h + 10) + 10), "#6b7280")
         label = ", ".join(f"{k}: {v}" for k, v in full.items() if k != "palette")
         ImageDraw.Draw(sheet).text(
-            (14, 10), plain(f"{name}   {label}"), fill="#fff", font=ImageFont.load_default(22)
+            (14, 10),
+            plain(f"{name}   {label}"),
+            fill="#fff",
+            font=ImageFont.load_default(22),
         )
         for i, f in enumerate(shots):
             sheet.paste(
@@ -358,6 +367,4 @@ def preview(c, name, cfg, d=None):
     finally:
         (base / ".frame.png").unlink(missing_ok=True)
         if not real:
-            import shutil
-
             shutil.rmtree(root, ignore_errors=True)

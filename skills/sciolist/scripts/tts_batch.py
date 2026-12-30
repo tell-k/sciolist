@@ -16,21 +16,28 @@ Gemini TTS は 1 日の呼び出し回数に上限がある(Tier 1 で 100 回)�
 ふつうは sciolist.py の tts と build から呼ぶ。切り分けに自信がない組は置かない(digest.py video が 1 枚ずつ合成する)。
 """
 
-import difflib, hashlib, json, re, subprocess, sys, tempfile
+import difflib
+import hashlib
+import json
+import re
+import subprocess
+import sys
+import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from sciolib.common import digesta_dir  # noqa: E402
+from sciolib.common import digesta_dir
 
 sys.path.insert(0, str(digesta_dir() / "scripts"))
-import asr  # noqa: E402
-from types import SimpleNamespace  # noqa: E402
-from digestlib import common as _common, narration as _narration  # noqa: E402
+from types import SimpleNamespace
+
+import asr
+from digestlib import common as _common
+from digestlib import narration as _narration
 
 # digesta の中で使う関数
 digest = SimpleNamespace(
     Ep=_common.Ep,
-    fresh=_common.fresh,
     mark=_common.mark,
     dur_of=_common.dur_of,
     narr_key=_narration.narr_key,
@@ -62,7 +69,10 @@ def words_of(wav):
 
         _model = WhisperModel("small", device="cpu", compute_type="int8", cpu_threads=6)
     segs, _ = _model.transcribe(
-        asr.audio(wav), language="ja", word_timestamps=True, condition_on_previous_text=False
+        asr.audio(wav),
+        language="ja",
+        word_timestamps=True,
+        condition_on_previous_text=False,
     )
     return [(w.start, w.end, w.word) for s in segs for w in s.words or []]
 
@@ -80,6 +90,7 @@ def silences(wav):
             "null",
             "-",
         ],
+        check=False,
         capture_output=True,
         encoding="utf-8",
         errors="replace",
@@ -180,6 +191,12 @@ def groups_of(ep):
     return out
 
 
+def batch_wav(bd, g):
+    """1 組の (まとめた原稿, 合成した音声の置き場所)"""
+    text = "\n\n".join(t for _, t in g)
+    return text, bd / (hashlib.sha256(text.encode()).hexdigest()[:16] + ".wav")
+
+
 def run(dirs, do, maxreq):
     used = 0
     for path in dirs:
@@ -192,14 +209,7 @@ def run(dirs, do, maxreq):
         gs = groups_of(ep)
         bd = ep.work / "narr_batch"
         bd.mkdir(parents=True, exist_ok=True)
-        todo = [
-            g
-            for g in gs
-            if not (
-                bd
-                / (hashlib.sha256("\n\n".join(t for _, t in g).encode()).hexdigest()[:16] + ".wav")
-            ).exists()
-        ]
+        todo = [g for g in gs if not batch_wav(bd, g)[1].exists()]
         print(
             f"{ep.name}: 未合成 {sum(len(g) for g in gs)} 枚 → {len(gs)} 組(呼び出し {len(todo)} 回)",
             flush=True,
@@ -208,20 +218,18 @@ def run(dirs, do, maxreq):
             used += len(todo)
             continue
         for g in gs:
-            text = "\n\n".join(t for _, t in g)
-            wav = bd / (hashlib.sha256(text.encode()).hexdigest()[:16] + ".wav")
+            text, wav = batch_wav(bd, g)
             if not wav.exists():
                 if used >= maxreq:
                     print(f"呼び出し回数の上限 {maxreq} に達したので止める")
                     return used
                 tmp = wav.with_suffix(".tmp")
+                used += 1  # 失敗した呼び出しも 1 日の上限に数える
                 try:
                     digest.tts(ep, text, tmp)
                 except SystemExit as e:
                     print(f"  合成に失敗したので止める: {str(e)[:300]}")
                     return used
-                finally:
-                    used += 1
                 tmp.rename(wav)
             names = [x for x, _ in g]
             if len(g) == 1:
@@ -258,9 +266,8 @@ def selftest(path):
     """できている 1 枚ずつの音声をつないで切り分け、元の切れ目との差を見る"""
     ep = digest.Ep(path)
     cards, yomi = ep.narration()
-    src = next(
-        x for x in (ep.work / "narr_raw", ep.work / "narr") if x.exists()
-    )  # 合成したままの声
+    # 合成したままの声
+    src = next(x for x in (ep.work / "narr_raw", ep.work / "narr") if x.exists())
     items = [
         (k, digest.apply_yomi(v, yomi)) for k, v in cards.items() if (src / f"{k}.wav").exists()
     ]
@@ -329,6 +336,5 @@ if __name__ == "__main__":
     else:
         n = run(args, cmd == "run", mx)
         left = 0 if cmd == "plan" else sum(len(g) for a in args for g in groups_of(digest.Ep(a)))
-        print(
-            "RESULT " + json.dumps({"calls": n, "left": left})
-        )  # left: まだ合成できていない枚数(digest.py video が 1 枚 1 回で合成する)
+        # left: まだ合成できていない枚数(digest.py video が 1 枚 1 回で合成する)
+        print("RESULT " + json.dumps({"calls": n, "left": left}))
