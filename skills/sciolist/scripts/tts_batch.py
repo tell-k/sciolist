@@ -15,22 +15,32 @@ Gemini TTS は 1 日の呼び出し回数に上限がある(Tier 1 で 100 回)�
 
 ふつうは sciolist.py の tts と build から呼ぶ。切り分けに自信がない組は置かない(digest.py video が 1 枚ずつ合成する)。
 """
+
 import difflib, hashlib, json, re, subprocess, sys, tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from sciolib.common import digesta_dir  # noqa: E402
+
 sys.path.insert(0, str(digesta_dir() / "scripts"))
 import asr  # noqa: E402
 from types import SimpleNamespace  # noqa: E402
 from digestlib import common as _common, narration as _narration  # noqa: E402
 
 # digesta の中で使う関数
-digest = SimpleNamespace(Ep=_common.Ep, fresh=_common.fresh, mark=_common.mark, dur_of=_common.dur_of,
-                         narr_key=_narration.narr_key, voice_ready=_narration.voice_ready, apply_yomi=_narration.apply_yomi, tts=_narration.tts)
+digest = SimpleNamespace(
+    Ep=_common.Ep,
+    fresh=_common.fresh,
+    mark=_common.mark,
+    dur_of=_common.dur_of,
+    narr_key=_narration.narr_key,
+    voice_ready=_narration.voice_ready,
+    apply_yomi=_narration.apply_yomi,
+    tts=_narration.tts,
+)
 
-LIMIT = 800      # 1 回に合成する原稿の字数の目安
-EDGE = 0.30      # 切り分けた音声の前後に残す無音(秒)
+LIMIT = 800  # 1 回に合成する原稿の字数の目安
+EDGE = 0.30  # 切り分けた音声の前後に残す無音(秒)
 _kks = _model = None
 
 
@@ -39,6 +49,7 @@ def kana(text):
     global _kks
     if _kks is None:
         import pykakasi
+
         _kks = pykakasi.kakasi()
     s = "".join(x["hira"] for x in _kks.convert(text)).lower()
     return re.sub(r"[^ぁ-ゖーa-z0-9]", "", s)
@@ -48,14 +59,31 @@ def words_of(wav):
     global _model
     if _model is None:
         from faster_whisper import WhisperModel
+
         _model = WhisperModel("small", device="cpu", compute_type="int8", cpu_threads=6)
-    segs, _ = _model.transcribe(asr.audio(wav), language="ja", word_timestamps=True, condition_on_previous_text=False)
+    segs, _ = _model.transcribe(
+        asr.audio(wav), language="ja", word_timestamps=True, condition_on_previous_text=False
+    )
     return [(w.start, w.end, w.word) for s in segs for w in s.words or []]
 
 
 def silences(wav):
-    out = subprocess.run(["ffmpeg", "-hide_banner", "-i", str(wav), "-af", "silencedetect=noise=-38dB:d=0.12", "-f", "null", "-"],
-                         capture_output=True, encoding="utf-8", errors="replace").stderr
+    out = subprocess.run(
+        [
+            "ffmpeg",
+            "-hide_banner",
+            "-i",
+            str(wav),
+            "-af",
+            "silencedetect=noise=-38dB:d=0.12",
+            "-f",
+            "null",
+            "-",
+        ],
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+    ).stderr
     st = [float(x) for x in re.findall(r"silence_start: ([\d.]+)", out)]
     en = [float(x) for x in re.findall(r"silence_end: ([\d.]+)", out)]
     return list(zip(st, en))
@@ -68,7 +96,8 @@ def split(wav, texts):
     for a, b, w in words_of(wav):
         k = kana(w)
         for i in range(len(k)):
-            ht0.append(a + (b - a) * i / len(k)); ht1.append(a + (b - a) * (i + 1) / len(k))
+            ht0.append(a + (b - a) * i / len(k))
+            ht1.append(a + (b - a) * (i + 1) / len(k))
         hyp += k
     refs = [kana(t) for t in texts]
     ref = "".join(refs)
@@ -98,7 +127,8 @@ def split(wav, texts):
     # 各区間で、原稿の読みのうち聞き取りと合った割合
     rate, pos = [], 0
     for r in refs:
-        rate.append(sum(1 for p in range(pos, pos + len(r)) if p in r2h) / max(1, len(r))); pos += len(r)
+        rate.append(sum(1 for p in range(pos, pos + len(r)) if p in r2h) / max(1, len(r)))
+        pos += len(r)
     return list(zip(starts, ends)), rate
 
 
@@ -108,7 +138,28 @@ def misread(r, rate):
 
 
 def cut(src, a, b, dst):
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(src), "-ss", f"{a:.3f}", "-to", f"{b:.3f}", "-ac", "1", "-ar", "24000", "-c:a", "pcm_s16le", str(dst)], check=True)
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-v",
+            "error",
+            "-y",
+            "-i",
+            str(src),
+            "-ss",
+            f"{a:.3f}",
+            "-to",
+            f"{b:.3f}",
+            "-ac",
+            "1",
+            "-ar",
+            "24000",
+            "-c:a",
+            "pcm_s16le",
+            str(dst),
+        ],
+        check=True,
+    )
 
 
 def groups_of(ep):
@@ -121,7 +172,8 @@ def groups_of(ep):
     out, cur = [], []
     for item in need:
         if cur and sum(len(t) for _, t in cur) + len(item[1]) > LIMIT:
-            out.append(cur); cur = []
+            out.append(cur)
+            cur = []
         cur.append(item)
     if cur:
         out.append(cur)
@@ -133,26 +185,41 @@ def run(dirs, do, maxreq):
     for path in dirs:
         ep = digest.Ep(path)
         if ep.cfg["narration"] != "gemini":
-            print(f"{ep.name}: narration が {ep.cfg['narration']} なので、まとめ合成はしない"); continue
+            print(f"{ep.name}: narration が {ep.cfg['narration']} なので、まとめ合成はしない")
+            continue
         if do:
             ep.need_external("ナレーションの合成")
         gs = groups_of(ep)
-        bd = ep.work / "narr_batch"; bd.mkdir(parents=True, exist_ok=True)
-        todo = [g for g in gs if not (bd / (hashlib.sha256("\n\n".join(t for _, t in g).encode()).hexdigest()[:16] + ".wav")).exists()]
-        print(f"{ep.name}: 未合成 {sum(len(g) for g in gs)} 枚 → {len(gs)} 組(呼び出し {len(todo)} 回)", flush=True)
+        bd = ep.work / "narr_batch"
+        bd.mkdir(parents=True, exist_ok=True)
+        todo = [
+            g
+            for g in gs
+            if not (
+                bd
+                / (hashlib.sha256("\n\n".join(t for _, t in g).encode()).hexdigest()[:16] + ".wav")
+            ).exists()
+        ]
+        print(
+            f"{ep.name}: 未合成 {sum(len(g) for g in gs)} 枚 → {len(gs)} 組(呼び出し {len(todo)} 回)",
+            flush=True,
+        )
         if not do:
-            used += len(todo); continue
+            used += len(todo)
+            continue
         for g in gs:
             text = "\n\n".join(t for _, t in g)
             wav = bd / (hashlib.sha256(text.encode()).hexdigest()[:16] + ".wav")
             if not wav.exists():
                 if used >= maxreq:
-                    print(f"呼び出し回数の上限 {maxreq} に達したので止める"); return used
+                    print(f"呼び出し回数の上限 {maxreq} に達したので止める")
+                    return used
                 tmp = wav.with_suffix(".tmp")
                 try:
                     digest.tts(ep, text, tmp)
                 except SystemExit as e:
-                    print(f"  合成に失敗したので止める: {str(e)[:300]}"); return used
+                    print(f"  合成に失敗したので止める: {str(e)[:300]}")
+                    return used
                 finally:
                     used += 1
                 tmp.rename(wav)
@@ -163,14 +230,27 @@ def run(dirs, do, maxreq):
                 try:
                     segs, rate = split(wav, [t for _, t in g])
                 except ValueError as e:
-                    print(f"  {names[0]}〜{names[-1]}: 切り分けられない({e})。この組は 1 枚ずつの合成に任せる", flush=True); continue
+                    print(
+                        f"  {names[0]}〜{names[-1]}: 切り分けられない({e})。この組は 1 枚ずつの合成に任せる",
+                        flush=True,
+                    )
+                    continue
             bad = ", ".join(f"{x} {r:.0%}" for (x, t), r in zip(g, rate) if misread(t, r))
             if bad:
-                print(f"  {names[0]}〜{names[-1]}: 聞き取りが原稿と合わない({bad})。この組は 1 枚ずつの合成に任せる", flush=True); continue
+                print(
+                    f"  {names[0]}〜{names[-1]}: 聞き取りが原稿と合わない({bad})。この組は 1 枚ずつの合成に任せる",
+                    flush=True,
+                )
+                continue
             for (name, spoken), (a, b) in zip(g, segs):
-                dst = ep.work / "narr_raw" / f"{name}.wav"; dst.parent.mkdir(exist_ok=True)
-                cut(wav, a, b, dst); digest.mark(dst, digest.narr_key(ep, spoken))
-            print(f"  {names[0]}〜{names[-1]}: {len(g)} 枚、{digest.dur_of(wav):.1f}s、一致率の最小 {min(rate):.0%}", flush=True)
+                dst = ep.work / "narr_raw" / f"{name}.wav"
+                dst.parent.mkdir(exist_ok=True)
+                cut(wav, a, b, dst)
+                digest.mark(dst, digest.narr_key(ep, spoken))
+            print(
+                f"  {names[0]}〜{names[-1]}: {len(g)} 枚、{digest.dur_of(wav):.1f}s、一致率の最小 {min(rate):.0%}",
+                flush=True,
+            )
     return used
 
 
@@ -178,12 +258,17 @@ def selftest(path):
     """できている 1 枚ずつの音声をつないで切り分け、元の切れ目との差を見る"""
     ep = digest.Ep(path)
     cards, yomi = ep.narration()
-    src = next(x for x in (ep.work / "narr_raw", ep.work / "narr") if x.exists())  # 合成したままの声
-    items = [(k, digest.apply_yomi(v, yomi)) for k, v in cards.items() if (src / f"{k}.wav").exists()]
+    src = next(
+        x for x in (ep.work / "narr_raw", ep.work / "narr") if x.exists()
+    )  # 合成したままの声
+    items = [
+        (k, digest.apply_yomi(v, yomi)) for k, v in cards.items() if (src / f"{k}.wav").exists()
+    ]
     out, cur = [], []
     for item in items:
         if cur and sum(len(t) for _, t in cur) + len(item[1]) > LIMIT:
-            out.append(cur); cur = []
+            out.append(cur)
+            cur = []
         cur.append(item)
     out.append(cur)
     tmp = Path(tempfile.mkdtemp())
@@ -192,14 +277,34 @@ def selftest(path):
         lst = tmp / f"g{gi}.txt"
         lst.write_text("".join(f"file '{src / (k + '.wav')}'\n" for k, _ in g), encoding="utf-8")
         wav = tmp / f"g{gi}.wav"
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(lst), "-c", "copy", str(wav)], check=True)
+        subprocess.run(
+            [
+                "ffmpeg",
+                "-v",
+                "error",
+                "-y",
+                "-f",
+                "concat",
+                "-safe",
+                "0",
+                "-i",
+                str(lst),
+                "-c",
+                "copy",
+                str(wav),
+            ],
+            check=True,
+        )
         truth, t = [], 0.0
         for k, _ in g[:-1]:
-            t += digest.dur_of(src / f"{k}.wav"); truth.append(t)
+            t += digest.dur_of(src / f"{k}.wav")
+            truth.append(t)
         try:
             segs, rate = split(wav, [x for _, x in g])
         except ValueError as e:
-            print(f"組 {gi}: 失敗 {e}"); worst = 99; continue
+            print(f"組 {gi}: 失敗 {e}")
+            worst = 99
+            continue
         # 元の切れ目が、切り分けた区間の「終わり〜次の始まり」の間(無音の中)に入っていればよい
         for (k, _), (a, b), (a2, _b2), tr in zip(g, segs, segs[1:], truth):
             off = 0.0 if b - 0.01 <= tr <= a2 + 0.01 else min(abs(tr - b), abs(tr - a2))
@@ -214,7 +319,9 @@ if __name__ == "__main__":
     cmd, args = (sys.argv[1] if len(sys.argv) > 1 else ""), sys.argv[2:]
     mx = 0
     if "--max" in args:
-        i = args.index("--max"); mx = int(args[i + 1]); del args[i:i + 2]
+        i = args.index("--max")
+        mx = int(args[i + 1])
+        del args[i : i + 2]
     if cmd not in ("plan", "run", "selftest") or not args or (cmd == "run" and mx < 1):
         sys.exit(__doc__)
     if cmd == "selftest":
@@ -222,4 +329,6 @@ if __name__ == "__main__":
     else:
         n = run(args, cmd == "run", mx)
         left = 0 if cmd == "plan" else sum(len(g) for a in args for g in groups_of(digest.Ep(a)))
-        print("RESULT " + json.dumps({"calls": n, "left": left}))  # left: まだ合成できていない枚数(digest.py video が 1 枚 1 回で合成する)
+        print(
+            "RESULT " + json.dumps({"calls": n, "left": left})
+        )  # left: まだ合成できていない枚数(digest.py video が 1 枚 1 回で合成する)

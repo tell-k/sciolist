@@ -5,6 +5,7 @@ work/sources/<名前>/source.json:
   figs   図 {番号: {unit, title, image}}
 PDF と Web ページのほかの種類は、どちらかの形にしてから読む(FORMS)。source.json の type には、読んだときの形が入る
 """
+
 import json, os, re, shutil, statistics, subprocess, sys, tempfile, unicodedata
 from concurrent.futures import ProcessPoolExecutor
 
@@ -12,10 +13,18 @@ from . import textdoc
 from .common import IMAGES, die, natural
 
 CAPTION = re.compile(r"^(?:図表?|Figure|Fig\.?)\s*(\d+(?:[.\-–]\d+)*)\s*[:.：．]?\s*(.*)$", re.I)
-ITEM_HEAD = re.compile(r"^(\d+\.(\d+\.?)* ?\S|第 ?\d+ ?[章部節編]|[表図] ?\d+|[\uf000-\uf0ff•・●○◆■▪]|\d{1,2} (?=[^\d\s])|[①-⑳]|\[\d+\]|コラム[::])")
+ITEM_HEAD = re.compile(
+    r"^(\d+\.(\d+\.?)* ?\S|第 ?\d+ ?[章部節編]|[表図] ?\d+|[\uf000-\uf0ff•・●○◆■▪]|\d{1,2} (?=[^\d\s])|[①-⑳]|\[\d+\]|コラム[::])"
+)
 
 
-FORMS = {"pdf": "pdf", "office": "pdf", "image": "pdf", "web": "web", "text": "web"}  # course.yaml の type → 読むときの形
+FORMS = {
+    "pdf": "pdf",
+    "office": "pdf",
+    "image": "pdf",
+    "web": "web",
+    "text": "web",
+}  # course.yaml の type → 読むときの形
 
 
 def folder(c, sid):
@@ -29,7 +38,11 @@ def form(cfg):
 def paged(c, sid):
     """ページのある資料の設定。PDF に変えて読む種類なら、path を変えたあとの PDF にする"""
     cfg = c.sources[sid]
-    return cfg if cfg["type"] == "pdf" else {**cfg, "path": str((folder(c, sid) / "doc.pdf").relative_to(c.root))}
+    return (
+        cfg
+        if cfg["type"] == "pdf"
+        else {**cfg, "path": str((folder(c, sid) / "doc.pdf").relative_to(c.root))}
+    )
 
 
 def load(c, sid):
@@ -66,7 +79,18 @@ def pdf_page(page):
     page = page.filter(lambda o: o["object_type"] != "rect" or min(o["width"], o["height"]) < 2)
     ts = [t for t in page.find_tables() if len(t.rows) <= 40]
     # 入れ子の表は外側だけを使う
-    ts = [t for t in ts if not any(o is not t and o.bbox[0] <= t.bbox[0] and o.bbox[1] <= t.bbox[1] and o.bbox[2] >= t.bbox[2] and o.bbox[3] >= t.bbox[3] for o in ts)]
+    ts = [
+        t
+        for t in ts
+        if not any(
+            o is not t
+            and o.bbox[0] <= t.bbox[0]
+            and o.bbox[1] <= t.bbox[1]
+            and o.bbox[2] >= t.bbox[2]
+            and o.bbox[3] >= t.bbox[3]
+            for o in ts
+        )
+    ]
     grids = []
     for t in ts:
         rows = [[(c or "").strip() for c in r] for r in t.extract(x_tolerance=2, y_tolerance=3)]
@@ -80,8 +104,17 @@ def pdf_page(page):
         return not any(b[0] <= x <= b[2] and b[1] <= y <= b[3] for b, _ in grids)
 
     text = page.filter(lambda o: o["object_type"] != "char" or outside(o))
-    items = [(ln["top"], {"l": ln["text"], "y": round(ln["top"] / float(page.height), 4), "s": round(max(c["size"] for c in ln["chars"]), 1)})
-             for ln in text.extract_text_lines(x_tolerance=2)]
+    items = [
+        (
+            ln["top"],
+            {
+                "l": ln["text"],
+                "y": round(ln["top"] / float(page.height), 4),
+                "s": round(max(c["size"] for c in ln["chars"]), 1),
+            },
+        )
+        for ln in text.extract_text_lines(x_tolerance=2)
+    ]
     items += [(b[1], {"t": g}) for b, g in grids]
     return [x for _, x in sorted(items, key=lambda i: i[0])]
 
@@ -99,24 +132,44 @@ def pdf_part(job):
             used = set()
             for x in items:
                 m = CAPTION.match(clean(x.get("l", "")))
-                if not m or len(m[2]) > 60 or m[2].startswith(("に", "は", "の", "を", "で", "と", "が", "、", "参照")):  # 本文の「図 3 に示す」などを除く
+                if (
+                    not m
+                    or len(m[2]) > 60
+                    or m[2].startswith(("に", "は", "の", "を", "で", "と", "が", "、", "参照"))
+                ):  # 本文の「図 3 に示す」などを除く
                     continue
                 y = x["y"] * float(page.height)
-                ims = [(min(abs(im["bottom"] - y), abs(im["top"] - y)), k, im) for k, im in enumerate(page.images)
-                       if k not in used and im["width"] > page.width * 0.2 and im["height"] > page.height * 0.05]
+                ims = [
+                    (min(abs(im["bottom"] - y), abs(im["top"] - y)), k, im)
+                    for k, im in enumerate(page.images)
+                    if k not in used
+                    and im["width"] > page.width * 0.2
+                    and im["height"] > page.height * 0.05
+                ]
                 if not ims:
-                    warn.append(f"{i} ページの図 {m[1]} は画像として入っていない(スライドに載せるときは page と box で範囲を指定する)")
+                    warn.append(
+                        f"{i} ページの図 {m[1]} は画像として入っていない(スライドに載せるときは page と box で範囲を指定する)"
+                    )
                     continue
                 _, k, im = min(ims, key=lambda v: v[0])
                 used.add(k)
-                box = (max(im["x0"], 0), max(im["top"], 0), min(im["x1"], page.width), min(im["bottom"], page.height))
-                page.crop(box).to_image(resolution=250).original.convert("RGB").save(f"{dst}/fig_{m[1]}.png")
+                box = (
+                    max(im["x0"], 0),
+                    max(im["top"], 0),
+                    min(im["x1"], page.width),
+                    min(im["bottom"], page.height),
+                )
+                page.crop(box).to_image(resolution=250).original.convert("RGB").save(
+                    f"{dst}/fig_{m[1]}.png"
+                )
                 figs.append((m[1], m[2]))
             text = "".join(x.get("l", "") + "".join(map("".join, x.get("t", []))) for x in items)
             if "(cid:" in text:
                 warn.append(f"{i} ページに読み取れない字がある(ページの画像を見て確かめる)")
             elif len(text) < 20:
-                warn.append(f"{i} ページはほとんど文字を取り出せない(扉、画像、スキャンのどれか。ページの画像を見て確かめる)")
+                warn.append(
+                    f"{i} ページはほとんど文字を取り出せない(扉、画像、スキャンのどれか。ページの画像を見て確かめる)"
+                )
             out.append((i, items, figs, warn))
     return out
 
@@ -135,14 +188,27 @@ def pdf_blocks(items, wide):
             flush()
             rows = [[join(c.split("\n")) for c in r] for r in x["t"]]
             # 前のページから続く表には見出しの行がない。表の題のすぐ下か、左上が空なら見出しとみなす
-            out.append({"t": rows, "h": bool(re.match(r"表 ?\d", out[-1].get("p", "") if out else "") or not rows[0][0])})
+            out.append(
+                {
+                    "t": rows,
+                    "h": bool(
+                        re.match(r"表 ?\d", out[-1].get("p", "") if out else "") or not rows[0][0]
+                    ),
+                }
+            )
             prev = None
             continue
         s = clean(x["l"])
         if not s:
             continue
         # 前の行が行末まで届いていて、文も大きさも続いているなら、折り返しとみなす
-        if not (prev and width(prev[0]) >= wide and prev[0][-1] not in "。.!?" and prev[1] == x["s"] and not ITEM_HEAD.match(x["l"].strip())):
+        if not (
+            prev
+            and width(prev[0]) >= wide
+            and prev[0][-1] not in "。.!?"
+            and prev[1] == x["s"]
+            and not ITEM_HEAD.match(x["l"].strip())
+        ):
             flush()
         buf.append((s, x["y"]))
         prev = (s, x["s"])
@@ -158,22 +224,41 @@ def ingest_pdf(c, sid, cfg, dst, path=None):
         total = len(pdf.pages)
     workers = max(1, min(4, (os.cpu_count() or 2) // 2))
     size = max(4, -(-total // (workers * 3)))
-    jobs = [(str(path), list(range(i, min(i + size, total + 1))), str(dst)) for i in range(1, total + 1, size)]
+    jobs = [
+        (str(path), list(range(i, min(i + size, total + 1))), str(dst))
+        for i in range(1, total + 1, size)
+    ]
     with ProcessPoolExecutor(workers) as ex:
         pages = sorted((x for part in ex.map(pdf_part, jobs) for x in part), key=lambda x: x[0])
     lines = [width(clean(x["l"])) for _, items, _, _ in pages for x in items if "l" in x]
     long = [w for w in lines if w >= 15]
-    wide = statistics.quantiles(long, n=10)[-1] * 0.88 if len(long) > 20 else 36  # 本文の 1 行の字数から、折り返しとみなす長さを決める
+    wide = (
+        statistics.quantiles(long, n=10)[-1] * 0.88 if len(long) > 20 else 36
+    )  # 本文の 1 行の字数から、折り返しとみなす長さを決める
     units, figs, warns = [], {}, []
     for i, items, fs, warn in pages:
         warns += warn
         no = ""
-        if items and re.fullmatch(r"[-–\s]*\d+[-–\s]*", items[-1].get("l", "")) and items[-1]["y"] > 0.85:  # 紙面のページ番号
+        if (
+            items
+            and re.fullmatch(r"[-–\s]*\d+[-–\s]*", items[-1].get("l", ""))
+            and items[-1]["y"] > 0.85
+        ):  # 紙面のページ番号
             no = re.sub(r"\D", "", items[-1]["l"])
             items = items[:-1]
-        big = max((x for x in items if "l" in x and x["y"] < 0.9), key=lambda x: x["s"], default=None)
-        units.append({"n": i, "label": f"PDF {i}ページ" + (f"(紙面 p.{no})" if no and int(no) != i else ""), "link": f"#page={i}",
-                      "head": clean(big["l"]) if big else "", "y": big["y"] if big else 0, "blocks": pdf_blocks(items, wide)})
+        big = max(
+            (x for x in items if "l" in x and x["y"] < 0.9), key=lambda x: x["s"], default=None
+        )
+        units.append(
+            {
+                "n": i,
+                "label": f"PDF {i}ページ" + (f"(紙面 p.{no})" if no and int(no) != i else ""),
+                "link": f"#page={i}",
+                "head": clean(big["l"]) if big else "",
+                "y": big["y"] if big else 0,
+                "blocks": pdf_blocks(items, wide),
+            }
+        )
         for num, title in fs:
             figs.setdefault(num, {"unit": i, "title": title, "image": f"fig_{num}.png"})
     return units, figs, warns
@@ -188,9 +273,17 @@ def source_file(c, sid, cfg):
 
 # ---------- pptx、docx など ----------
 def soffice():
-    found = shutil.which("soffice") or shutil.which("libreoffice") or next(filter(os.path.exists, ["/Applications/LibreOffice.app/Contents/MacOS/soffice"]), None)
-    return found or die("この種類の資料を読むには LibreOffice が要る(macOS: brew install --cask libreoffice、Ubuntu: apt-get install libreoffice-writer libreoffice-impress)。"
-                        "入れられなければ、PDF に書き出してもらう")
+    found = (
+        shutil.which("soffice")
+        or shutil.which("libreoffice")
+        or next(
+            filter(os.path.exists, ["/Applications/LibreOffice.app/Contents/MacOS/soffice"]), None
+        )
+    )
+    return found or die(
+        "この種類の資料を読むには LibreOffice が要る(macOS: brew install --cask libreoffice、Ubuntu: apt-get install libreoffice-writer libreoffice-impress)。"
+        "入れられなければ、PDF に書き出してもらう"
+    )
 
 
 def pptx_extra(path):
@@ -225,8 +318,23 @@ def ingest_office(c, sid, cfg, dst):
         # 開いている LibreOffice とぶつからないよう、設定の置き場所を分ける
         profile = os.path.join(tmp, "lo")
         try:
-            r = subprocess.run([exe, f"-env:UserInstallation=file://{profile}", "--headless", "--convert-to", "pdf", "--outdir", tmp, str(path)],
-                               capture_output=True, encoding="utf-8", errors="replace", timeout=300, check=False)
+            r = subprocess.run(
+                [
+                    exe,
+                    f"-env:UserInstallation=file://{profile}",
+                    "--headless",
+                    "--convert-to",
+                    "pdf",
+                    "--outdir",
+                    tmp,
+                    str(path),
+                ],
+                capture_output=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=300,
+                check=False,
+            )
         except subprocess.TimeoutExpired:
             die(f"資料 {sid} を PDF にできない(5 分待っても終わらない): {path}")
         made = os.path.join(tmp, path.stem + ".pdf")
@@ -241,14 +349,23 @@ def ingest_office(c, sid, cfg, dst):
     if path.suffix.lower() == ".pptx":
         notes, hidden = pptx_extra(path)
         if hidden:
-            warns.append(f"非表示のスライドは読まない: {', '.join(map(str, hidden))} 枚目(以後の番号は、その分だけ前にずれる)")
+            warns.append(
+                f"非表示のスライドは読まない: {', '.join(map(str, hidden))} 枚目(以後の番号は、その分だけ前にずれる)"
+            )
         if any(notes) and len(notes) == len(units):
             for u, n in zip(units, notes):
-                u["blocks"] += [{"p": "発表者ノート: " + clean(x) if i == 0 else clean(x), "y": 1} for i, x in enumerate(filter(str.strip, n.splitlines()))]
-            warns.append(f"発表者ノートを読んだ({sum(map(bool, notes))} 枚)。視聴ページの原典の本文にも入る。見せてよいかをユーザーに確かめる")
+                u["blocks"] += [
+                    {"p": "発表者ノート: " + clean(x) if i == 0 else clean(x), "y": 1}
+                    for i, x in enumerate(filter(str.strip, n.splitlines()))
+                ]
+            warns.append(
+                f"発表者ノートを読んだ({sum(map(bool, notes))} 枚)。視聴ページの原典の本文にも入る。見せてよいかをユーザーに確かめる"
+            )
         elif any(notes):
             warns.append("発表者ノートは、スライドと枚数が合わないので読んでいない")
-    warns.append("PDF に変えたときに、書体や改ページが変わることがある。shot で何ページか見て、崩れていないか確かめる")
+    warns.append(
+        "PDF に変えたときに、書体や改ページが変わることがある。shot で何ページか見て、崩れていないか確かめる"
+    )
     return units, figs, warns
 
 
@@ -272,19 +389,38 @@ def frames(path):
 def ingest_image(c, sid, cfg, dst):
     """1 枚を 1 ページにした PDF を作る。文字は transcript() で入れる"""
     path = c.root / (cfg.get("path") or "")
-    files = [path] if path.is_file() else sorted((f for f in path.glob("*") if f.suffix.lower() in IMAGES), key=natural) if cfg.get("path") else []
+    files = (
+        [path]
+        if path.is_file()
+        else sorted((f for f in path.glob("*") if f.suffix.lower() in IMAGES), key=natural)
+        if cfg.get("path")
+        else []
+    )
     if not files:
         die(f"資料 {sid} の画像がない: {path}")
     pages = [(f, im) for f in files for im in frames(f)]
-    pages[0][1].save(dst / "doc.pdf", save_all=True, append_images=[im for _, im in pages[1:]], resolution=200, quality=90)
-    units = [{"n": i, "label": f"画像 {i}", "link": f"#page={i}", "head": f.name, "y": 0, "blocks": []} for i, (f, _) in enumerate(pages, 1)]
+    pages[0][1].save(
+        dst / "doc.pdf",
+        save_all=True,
+        append_images=[im for _, im in pages[1:]],
+        resolution=200,
+        quality=90,
+    )
+    units = [
+        {"n": i, "label": f"画像 {i}", "link": f"#page={i}", "head": f.name, "y": 0, "blocks": []}
+        for i, (f, _) in enumerate(pages, 1)
+    ]
     return units, {}, []
 
 
 def transcript(c, sid, units, warns):
     """src/text_<名前>.md に書き起こした文字を、そのページの本文にする。直したあとの注意を返す"""
     f = c.src / f"text_{sid}.md"
-    parts = re.split(r"^## +(\d+)[ \t]*$", f.read_text(encoding="utf-8"), flags=re.M) if f.exists() else [""]
+    parts = (
+        re.split(r"^## +(\d+)[ \t]*$", f.read_text(encoding="utf-8"), flags=re.M)
+        if f.exists()
+        else [""]
+    )
     got = {int(n): body for n, body in zip(parts[1::2], parts[2::2])}
     if lost := [n for n in got if not 1 <= n <= len(units)]:
         die(f"{f}: ない番号が書いてある: {lost}(1〜{len(units)})")
@@ -302,7 +438,9 @@ def transcript(c, sid, units, warns):
                 head = head or (line.lstrip("# ") if line.startswith("#") else "")
                 blocks.append({"p": re.sub(r"^#+ +", "", re.sub(r"^[-*] +", "・", line)), "y": 0})
         units[n - 1] |= {"blocks": blocks, "head": head or units[n - 1]["head"]}
-    return [w for w in warns if not any(w.startswith((f"{n} ページは", f"{n} ページに")) for n in got)], got
+    return [
+        w for w in warns if not any(w.startswith((f"{n} ページは", f"{n} ページに")) for n in got)
+    ], got
 
 
 def pdf_image(c, cfg, page, dpi=200):
@@ -372,6 +510,7 @@ def ingest_web(c, sid, cfg, dst, local=None):
     from urllib.parse import quote
 
     from .common import digesta_dir
+
     sys.path.insert(0, str(digesta_dir() / "scripts"))
     from digestlib.browser import browser, web_url
 
@@ -387,25 +526,52 @@ def ingest_web(c, sid, cfg, dst, local=None):
         got = pg.evaluate(WEB_JS, {"selector": cfg.get("selector"), "split": cfg.get("split")})
         base, units, warns = "" if local else pg.url.split("#")[0], [], []
         for i, u in enumerate(got["units"], 1):
-            pg.evaluate("(i) => { const r = document.querySelector(`[data-unit='${i}']`).getBoundingClientRect(); scrollTo(0, scrollY + r.top - 90); }", i)
+            pg.evaluate(
+                "(i) => { const r = document.querySelector(`[data-unit='${i}']`).getBoundingClientRect(); scrollTo(0, scrollY + r.top - 90); }",
+                i,
+            )
             pg.wait_for_timeout(80)
-            box = pg.evaluate("(i) => { const r = document.querySelector(`[data-unit='${i}']`).getBoundingClientRect(); return r.top / innerHeight; }", i)
+            box = pg.evaluate(
+                "(i) => { const r = document.querySelector(`[data-unit='${i}']`).getBoundingClientRect(); return r.top / innerHeight; }",
+                i,
+            )
             pg.screenshot(path=str(dst / f"shot_{i}.png"))
-            frag = quote(u["id"], safe="") if u["id"] else ":~:text=" + quote(u["head"][:40], safe="") if i > 1 else ""
-            units.append({"n": i, "label": join([u["head"]])[:60], "link": base + (f"#{frag}" if frag else ""), "head": u["head"], "y": round(max(box, 0), 4) if box < 0.95 else 0,
-                          "blocks": [{"p": join([x])} if isinstance(x, str) else x for x in u["blocks"]]})
+            frag = (
+                quote(u["id"], safe="")
+                if u["id"]
+                else ":~:text=" + quote(u["head"][:40], safe="")
+                if i > 1
+                else ""
+            )
+            units.append(
+                {
+                    "n": i,
+                    "label": join([u["head"]])[:60],
+                    "link": base + (f"#{frag}" if frag else ""),
+                    "head": u["head"],
+                    "y": round(max(box, 0), 4) if box < 0.95 else 0,
+                    "blocks": [{"p": join([x])} if isinstance(x, str) else x for x in u["blocks"]],
+                }
+            )
         figs = {}
         for k, f in enumerate(got["figs"], 1):
             try:
-                pg.locator(f"[data-fig='{k}']").first.screenshot(path=str(dst / f"fig_{k}.png"), timeout=8000)
+                pg.locator(f"[data-fig='{k}']").first.screenshot(
+                    path=str(dst / f"fig_{k}.png"), timeout=8000
+                )
                 figs[str(k)] = {**f, "image": f"fig_{k}.png"}
             except Exception as e:
-                warns.append(f"図 {k}({f['title'][:20]})を撮れなかった: {str(e).splitlines()[0][:80]}")
+                warns.append(
+                    f"図 {k}({f['title'][:20]})を撮れなかった: {str(e).splitlines()[0][:80]}"
+                )
         if not local and sum(len(x.get("p", "")) for u in units for x in u["blocks"]) < 200:
-            warns.append("本文がほとんど取れていない。sources に selector(本文を囲む要素の CSS セレクタ)を書いて、やり直す")
+            warns.append(
+                "本文がほとんど取れていない。sources に selector(本文を囲む要素の CSS セレクタ)を書いて、やり直す"
+            )
         return units, figs, warns
     finally:
-        b.close(); p.stop()
+        b.close()
+        p.stop()
 
 
 # ---------- 入口 ----------
@@ -418,19 +584,37 @@ def ingest(c, sid):
     tmp = dst.with_name(f".{sid}.new")
     shutil.rmtree(tmp, ignore_errors=True)
     tmp.mkdir(parents=True)
-    units, figs, warns = {"pdf": ingest_pdf, "office": ingest_office, "image": ingest_image, "web": ingest_web, "text": ingest_text}[cfg["type"]](c, sid, cfg, tmp)
+    units, figs, warns = {
+        "pdf": ingest_pdf,
+        "office": ingest_office,
+        "image": ingest_image,
+        "web": ingest_web,
+        "text": ingest_text,
+    }[cfg["type"]](c, sid, cfg, tmp)
     if kind == "pdf":
         warns, done = transcript(c, sid, units, warns)
         if cfg["type"] == "image" and (rest := [u["n"] for u in units if u["n"] not in done]):
-            warns.append(f"文字をまだ書き起こしていない画像: {', '.join(map(str, rest))}(src/text_{sid}.md に書いて、もう一度 ingest する。書き方は references/sources.md)")
-    (tmp / "source.json").write_text(json.dumps({"id": sid, "type": kind, "units": units, "figs": figs}, ensure_ascii=False, indent=1), encoding="utf-8")
+            warns.append(
+                f"文字をまだ書き起こしていない画像: {', '.join(map(str, rest))}(src/text_{sid}.md に書いて、もう一度 ingest する。書き方は references/sources.md)"
+            )
+    (tmp / "source.json").write_text(
+        json.dumps(
+            {"id": sid, "type": kind, "units": units, "figs": figs}, ensure_ascii=False, indent=1
+        ),
+        encoding="utf-8",
+    )
     # 原稿を書くときに読む、まとまりごとの本文
     for u in units:
-        body = "\n".join(b["p"] if "p" in b else "\n".join("| " + " | ".join(r) + " |" for r in b["t"]) for b in u["blocks"])
+        body = "\n".join(
+            b["p"] if "p" in b else "\n".join("| " + " | ".join(r) + " |" for r in b["t"])
+            for b in u["blocks"]
+        )
         (tmp / f"unit_{u['n']:03d}.txt").write_text(f"[{u['label']}]\n{body}\n", encoding="utf-8")
     shutil.rmtree(dst, ignore_errors=True)
     tmp.rename(dst)
-    print(f"資料 {sid}: {len(units)} {'ページ' if kind == 'pdf' else '見出し'}、表 {sum('t' in b for u in units for b in u['blocks'])} 個、図 {len(figs)} 個 → {dst}")
+    print(
+        f"資料 {sid}: {len(units)} {'ページ' if kind == 'pdf' else '見出し'}、表 {sum('t' in b for u in units for b in u['blocks'])} 個、図 {len(figs)} 個 → {dst}"
+    )
     for w in warns:
         print("  注意:", w)
     return units, figs
@@ -443,7 +627,11 @@ def outline(units, figs):
         by.setdefault(f["unit"], []).append(k)
     for u in units:
         n = sum(len(b.get("p", "")) for b in u["blocks"])
-        print(f"  {u['n']:>3}  {u['head'][:44]}  [{n} 字" + (f"、図 {', '.join(by[u['n']])}" if u["n"] in by else "") + "]")
+        print(
+            f"  {u['n']:>3}  {u['head'][:44]}  [{n} 字"
+            + (f"、図 {', '.join(by[u['n']])}" if u["n"] in by else "")
+            + "]"
+        )
 
 
 def span(c, d):
@@ -458,10 +646,12 @@ def span(c, d):
             die(f"ch{d['n']:02d}: 資料 {s['id']} の範囲 {a}〜{z} がおかしい(1〜{len(by)})")
         for n in range(a, z + 1):
             bs = by[n]["blocks"]
-            at = lambda key: next((i for i, b in enumerate(bs) if norm(b.get("p")).startswith(norm(key))), None)
+            at = lambda key: next(
+                (i for i, b in enumerate(bs) if norm(b.get("p")).startswith(norm(key))), None
+            )
             i = at(s["heading"]) if n == a and s.get("heading") else None
             j = at(s["until"]) if n == z and s.get("until") else None
-            bs = bs[i or 0: j]
+            bs = bs[i or 0 : j]
             if bs:
                 out.append({"sid": s["id"], "unit": {**by[n], "blocks": bs}})
     return out
@@ -482,9 +672,13 @@ def opening_shot(c, d, dst):
     y = u["y"]
     if s.get("heading"):
         key = re.sub(r"\s", "", s["heading"])
-        y = next((b["y"] for b in u["blocks"] if re.sub(r"\s", "", b.get("p", "")).startswith(key)), y)
+        y = next(
+            (b["y"] for b in u["blocks"] if re.sub(r"\s", "", b.get("p", "")).startswith(key)), y
+        )
     im = pdf_image(c, paged(c, s["id"]), u["n"])
     h = min(im.width * 0.735, im.height)  # 表紙の枠の縦横の比に合わせる
     top = min(max(y * im.height - h * 0.2, 0), im.height - h)
     im.crop((0, int(top), im.width, int(top + h))).save(dst)
-    return (round((y * im.height - top) / h, 4) if d["kind"] != "overview" else 0), f"{cite} {u['label']}"
+    return (
+        round((y * im.height - top) / h, 4) if d["kind"] != "overview" else 0
+    ), f"{cite} {u['label']}"
