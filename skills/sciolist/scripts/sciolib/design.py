@@ -5,6 +5,8 @@ import re
 import shutil
 import sys
 
+import yaml
+
 from . import text
 from .common import ASSETS, die, digesta_dir, plain, read_yaml
 
@@ -60,7 +62,57 @@ KEYS = {
     "radius",
     "palette",
     "style",
+    "theme",
 }
+# 見本の検査。字が画面や枠の外に出ていないか、小さすぎないか、地の色と見分けられるかを調べる
+CHECK = """() => {
+  const W = innerWidth, H = innerHeight, out = new Set();
+  // rgb(…) / rgba(…) / color(srgb …)(color-mix の結果)を [r, g, b, a] にそろえる
+  const nums = (s) => { const v = (s.replace("srgb", "").match(/[\\d.]+/g) || []).map(Number), k = s.startsWith("color(") ? 255 : 1; return [v[0] * k, v[1] * k, v[2] * k, v[3] ?? 1]; };
+  const lum = (c) => { const [r, g, b] = c.slice(0, 3).map((v) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const tag = (e) => e.tagName.toLowerCase() + (e.id ? "#" + e.id : typeof e.className === "string" && e.className ? "." + e.className.trim().split(/\\s+/).join(".") : "");
+  const name = (el) => { const up = []; for (let e = el; e && e !== document.body && up.length < 3; e = e.parentElement) { up.unshift(tag(e)); if (e.id) break; } return up.join(" > "); };
+  const rg = document.createRange();
+  for (const el of document.querySelectorAll("body *")) {
+    const texts = [...el.childNodes].filter((n) => n.nodeType === 3 && n.textContent.trim());
+    if (!texts.length || ["SCRIPT", "STYLE"].includes(el.tagName)) continue;
+    let op = 1, shown = true, bg = null, unsure = false;
+    const clips = [];
+    for (let e = el; e && e.nodeType === 1; e = e.parentElement) {
+      const cs = getComputedStyle(e);
+      op *= +cs.opacity;
+      if (cs.display === "none" || cs.visibility === "hidden") shown = false;
+      if (cs.overflow !== "visible" && cs.textOverflow !== "ellipsis") clips.push(e.getBoundingClientRect());
+      if (!bg && !unsure) {
+        const c = nums(cs.backgroundColor);
+        if (cs.backgroundImage !== "none" || (c[3] > 0 && c[3] < 1)) unsure = true;
+        else if (c[3] === 1) bg = c;
+      }
+    }
+    if (!shown || op < 0.05) continue;
+    const cs = getComputedStyle(el), who = name(el);
+    if (parseFloat(cs.fontSize) < 14) out.add(who + ": 字が小さすぎる(" + cs.fontSize + ")");
+    if (bg && op === 1) {
+      const a = lum(nums(cs.color)), b = lum(bg), k = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+      if (k < 3) out.add(who + ": 字と地の色が近くて読みにくい(コントラスト比 " + k.toFixed(1) + ")");
+    }
+    for (const n of texts) {
+      rg.selectNodeContents(n);
+      for (const r of rg.getClientRects()) {
+        if (!r.width || !r.height) continue;
+        if (r.left < -1 || r.top < -1 || r.right > W + 1 || r.bottom > H + 1) out.add(who + ": 字が画面の外に出ている");
+        else if (clips.some((c) => r.left < c.left - 2 || r.top < c.top - 2 || r.right > c.right + 2 || r.bottom > c.bottom + 2)) out.add(who + ": 字が枠で切れている");
+      }
+    }
+  }
+  return [...out];
+}"""
+# 本編の枠で、digesta が動画と字幕を置く場所。テーマで動かすと、スライドや字幕とずれる
+BOXES = {"hole": [44, 104, 1344, 756], "cap": [44, 886, 1832, 172]}
+BOX = """() => ({
+  ...Object.fromEntries(["hole", "cap"].map((id) => { const r = document.getElementById(id)?.getBoundingClientRect(); return [id, r ? [r.x, r.y, r.width, r.height].map(Math.round) : null]; })),
+  solid: [document.documentElement, document.body, document.getElementById("hole")].some((e) => { const cs = e && getComputedStyle(e); return cs && (cs.backgroundImage !== "none" || !/^(transparent|rgba\\(0, 0, 0, 0\\))$/.test(cs.backgroundColor)); }),
+})"""
 
 
 def rgb(h):
@@ -86,7 +138,7 @@ def contrast(a, b):
     return (x + 0.05) / (y + 0.05)
 
 
-def tokens(cfg):
+def tokens(cfg, more=()):
     """design の設定 → 色・書体・角の丸み。書いていない色は、主色と文字の色から決める"""
     if unknown := set(cfg) - KEYS:
         die(
@@ -122,12 +174,56 @@ def tokens(cfg):
     return {
         **t,
         "font": FONTS[font][0],
-        "FONTS": "\n".join(FONTS[font][1]),
+        "FONTS": "\n".join([*FONTS[font][1], *more]),
         "r1": max(r - 2, 0),
         "r2": r,
         "PAL": json.dumps({k: {"hex": c, "tint": mix(c, 0.88)} for k, c in pal.items()}),
         "THEME": json.dumps({"font": FONTS[font][0], **{k: t[k] for k in ("ink", "tint", "mark")}}),
     }, list(dict.fromkeys(warn))
+
+
+def fill(s, t):
+    """{{名前}} を、色・書体・角の丸みの値に置き換える"""
+
+    def value(m):
+        if m[1] not in t:
+            die(f"テーマに知らない値 {m[0]} がある(使える値: {', '.join(sorted(t))})")
+        return str(t[m[1]])
+
+    return re.sub(r"\{\{(\w+)\}\}", value, s)
+
+
+def theme_fonts(css):
+    """テーマの先頭のコメントに書いた fonts(テーマで使う書体)を、style.yaml の行にする"""
+    head = re.match(r"\s*/\*(.*?)\*/", css, re.DOTALL)
+    try:
+        fonts = (yaml.safe_load(head[1]) or {}).get("fonts") if head else None
+    except (yaml.YAMLError, AttributeError):
+        fonts = None  # ふつうのコメント
+    if fonts is None:
+        return []
+    file = r"[A-Za-z0-9_-]+(\[[A-Za-z0-9,]+\])?\.(ttf|otf)"
+
+    def ok(k, v):
+        # ファイル名とフォルダは、書体の置き場所と取得先の URL になる。パスの区切りを通さない
+        return (
+            isinstance(v, list)
+            and len(v) in (3, 4)
+            and all(isinstance(x, str) and re.fullmatch(file, x) for x in (k, *v[3:]))
+            and isinstance(v[0], str)
+            and re.fullmatch(r"[a-z0-9]+", v[0])
+            and isinstance(v[1], str)
+            and re.fullmatch(r"[A-Za-z0-9 ]+", v[1])
+            and type(v[2]) is int
+            and 100 <= v[2] <= 900
+        )
+
+    if not isinstance(fonts, dict) or not all(ok(k, v) for k, v in fonts.items()):
+        die(
+            "テーマの fonts は {ファイル名: [Google Fonts のフォルダ, 書体の名前, 太さ]} の形で書く"
+            "(例: ShipporiMincho-Bold.ttf: [shipporimincho, Shippori Mincho, 700])"
+        )
+    return [f"  {json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}" for k, v in fonts.items()]
 
 
 def style(c, cfg=None, where=None):
@@ -141,15 +237,18 @@ def style(c, cfg=None, where=None):
             die(f"design の style {name!r} がない(探した場所: {', '.join(map(str, dirs))})")
         js = [p.name for p in sorted(d.glob("*.js"), key=lambda p: p.name != "rough.js")]
         return {"style": name, "styles_path": "styles"}, js
-    t, warn = tokens(cfg)
+    # 教材ごとの見た目。テンプレートが最後に読み込むので、ここに書いたものが勝つ
+    theme = c.root / cfg["theme"] if cfg.get("theme") else None
+    if theme and not theme.is_file():
+        die(f"design の theme のファイルがない: {theme}")
+    css = theme.read_text(encoding="utf-8") if theme else ""
+    t, warn = tokens(cfg, theme_fonts(css))
     for x in warn:
         print("注意:", x)
     dst = where or c.root / "styles/sciolist"
     for f in (ASSETS / "style").iterdir():
-        text.put(
-            dst / f.name,
-            re.sub(r"\{\{(\w+)\}\}", lambda m: str(t[m[1]]), f.read_text(encoding="utf-8")),
-        )
+        text.put(dst / f.name, fill(f.read_text(encoding="utf-8"), t))
+    text.put(dst / "theme.css", fill(css, t))
     return {"style": "sciolist", "styles_path": str(dst.parent.relative_to(c.root))}, ["pict.js"]
 
 
@@ -280,7 +379,13 @@ def preview(c, name, cfg):
         sync_lib(ep)
         ncut = read_yaml(ep.digest / "cuts.yaml")
         p, b, _ = browser()
-        shots = []
+        shots, bad = [], []
+        checked = conf["style"] == "sciolist"
+
+        def check(page, where):
+            if checked:
+                bad.extend(f"{where}: {x}" for x in page.evaluate(CHECK))
+
         try:
             pg = new_page(b)
 
@@ -289,6 +394,7 @@ def preview(c, name, cfg):
                 pg.goto((ep.lib / "cards.html").as_uri() + "#" + hash_)
                 pg.wait_for_function("window.READY === true")
                 pg.evaluate("(ms) => seek(ms ?? END)", ms)
+                check(pg, hash_.split("&")[0][3:])
                 f = base / f".{len(shots)}.png"
                 pg.screenshot(path=str(f))
                 shots.append(f)
@@ -304,12 +410,25 @@ def preview(c, name, cfg):
                 sp.evaluate(
                     "async () => { await document.fonts.ready; await window.PREPARE?.(); for (const a of document.getAnimations()) { a.pause(); a.currentTime = 3000; } }"
                 )
+                check(sp, f"スライド {ch}-{t + 1}-{s + 1}")
                 f = base / f".{len(shots)}.png"
                 sp.screenshot(path=str(f))
                 sp.close()
                 pg.goto("about:blank")
                 pg.goto((ep.lib / "frame.html").as_uri() + f"#ch={ch}&topic={t}")
                 pg.wait_for_function("window.READY === true")
+                check(pg, "枠")
+                if checked:
+                    box = pg.evaluate(BOX)
+                    bad.extend(
+                        f"枠: #{k} を動かしている({v} → {box[k]})。動画や字幕とずれるので、位置と大きさは変えない"
+                        for k, v in BOXES.items()
+                        if box[k] != v
+                    )
+                    if box["solid"]:
+                        bad.append(
+                            "枠: スライドの窓(html、body、#hole)に地の色を塗っている。スライドが隠れるので、透明のままにする"
+                        )
                 fr = base / ".frame.png"
                 pg.screenshot(path=str(fr), omit_background=True)
                 im = Image.new("RGB", (1920, 1080), "#fff")
@@ -363,6 +482,11 @@ def preview(c, name, cfg):
             f.unlink()
         out = base / f"{name}.png"
         sheet.save(out)
+        if bad:
+            die(
+                f"見本に直すところがある({out}):\n"
+                + "\n".join(f"- {x}" for x in dict.fromkeys(bad))
+            )
         return out
     finally:
         (base / ".frame.png").unlink(missing_ok=True)

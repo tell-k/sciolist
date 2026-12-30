@@ -117,6 +117,13 @@ class TestTokens:
             "warn": ["accent #ffff00", "sky #eeeeee"],
         }
 
+    def test_adds_fonts_of_theme(self, target):
+        # act
+        actual, _ = target({}, ["  A.ttf: [a, A, 700]"])
+
+        # assert
+        assert actual["FONTS"].splitlines()[-1] == "  A.ttf: [a, A, 700]"
+
     def test_stops_on_unknown_key(self, target):
         # act
         with pytest.raises(SystemExit) as e:
@@ -134,6 +141,89 @@ class TestTokens:
         assert str(e.value) == (
             "誤り: design の font は bizud / noto / zenmaru のどれか(いまは 'mincho')"
         )
+
+
+class TestFill:
+    @pytest.fixture
+    def target(self):
+        from sciolib.design import fill
+
+        return fill
+
+    def test_replaces_names_with_values(self, target):
+        # act
+        actual = target("a { color:{{ink}}; border-radius:{{r1}}px; }", {"ink": "#000000", "r1": 4})
+
+        # assert
+        assert actual == "a { color:#000000; border-radius:4px; }"
+
+    def test_stops_on_unknown_name(self, target):
+        # act
+        with pytest.raises(SystemExit) as e:
+            target("a { color:{{pink}}; }", {"ink": "#000000", "accent": "#111111"})
+
+        # assert
+        assert str(e.value) == "誤り: テーマに知らない値 {{pink}} がある(使える値: accent, ink)"
+
+
+class TestThemeFonts:
+    @pytest.fixture
+    def target(self):
+        from sciolib.design import theme_fonts
+
+        return theme_fonts
+
+    def test_returns_lines_for_style_yaml(self, target):
+        # arrange
+        css = '/* fonts:\n  "N[wght].ttf": [n, N Serif, 700, "N[wght].ttf"]\n*/\nh1 {}'
+
+        # act
+        actual = target(css)
+
+        # assert
+        assert actual == ['  "N[wght].ttf": ["n", "N Serif", 700, "N[wght].ttf"]']
+
+    @pytest.mark.parametrize(
+        "css",
+        [
+            "h1 {}",
+            "/* ただのコメント */ h1 {}",
+            "/* a: b: c */ h1 {}",
+            "/**/ h1 {}",
+            "/* 試作: 書籍に寄せた見た目 */ h1 {}",
+        ],
+    )
+    def test_returns_nothing_without_fonts(self, target, css):
+        # act
+        actual = target(css)
+
+        # assert
+        assert actual == []
+
+    @pytest.mark.parametrize(
+        "fonts",
+        [
+            "[a, b]",
+            "{A.ttf: [a, A]}",
+            "{A.ttf: a}",
+            "{../A.ttf: [a, A, 700]}",
+            "{A.ttf: [a, A, 700, ../B.ttf]}",
+            "{A.ttf: [../a, A, 700]}",
+            "{A.ttf: [1, A, 700]}",
+            '{A.ttf: [a, "A\\"}", 700]}',
+            "{A.ttf: [a, 1, 700]}",
+            "{A.ttf: [a, A, bold]}",
+            "{A.ttf: [a, A, 7000]}",
+            "{1: [a, A, 700]}",
+        ],
+    )
+    def test_stops_on_bad_shape(self, target, fonts):
+        # act
+        with pytest.raises(SystemExit) as e:
+            target(f"/* fonts: {fonts} */")
+
+        # assert
+        assert str(e.value).startswith("誤り: テーマの fonts は {ファイル名: [")
 
 
 class TestStyle:
@@ -166,11 +256,44 @@ class TestStyle:
                     "pict.js",
                     "slide.html",
                     "style.yaml",
+                    "theme.css",
                 ]
             ),
             "filled": True,
             "warned": True,
         }
+
+    def test_writes_theme_with_values_and_fonts(self, target, course):
+        # arrange
+        c = course({})
+        (c.root / "themes").mkdir()
+        (c.root / "themes/a.css").write_text(
+            "/* fonts:\n  A-Bold.ttf: [a, A Serif, 700]\n*/\nh1 { color:{{accent}}; }\n",
+            encoding="utf-8",
+        )
+
+        # act
+        target(c, {"theme": "themes/a.css", "accent": "#112233"})
+
+        # assert
+        d = c.root / "styles/sciolist"
+        assert (
+            (d / "theme.css").read_text("utf-8").splitlines()[-1],
+            '  "A-Bold.ttf": ["a", "A Serif", 700]' in (d / "style.yaml").read_text("utf-8"),
+        ) == ("h1 { color:#112233; }", True)
+
+    def test_stops_when_theme_is_missing(self, target, course):
+        # arrange
+        c = course({})
+
+        # act
+        with pytest.raises(SystemExit) as e:
+            target(c, {"theme": "themes/none.css"})
+
+        # assert
+        assert (
+            str(e.value) == f"誤り: design の theme のファイルがない: {c.root / 'themes/none.css'}"
+        )
 
     def test_writes_to_given_place_without_warning(self, target, course, capsys):
         # arrange
@@ -234,7 +357,9 @@ class TestPreview:
     def stage(self, course, monkeypatch, tmp_path):
         """ブラウザと digesta を偽物にする。make(dd, html) で、教材と、開いた URL の記録を返す"""
 
-        def make(dd, html=None):
+        from sciolib import design
+
+        def make(dd, html=None, style="sciolist", found=(), box=None):
             c = course({"main": {"type": "pdf", "path": "sources/a.pdf"}})
             (c.work / "preview").mkdir(parents=True)
             seen = []
@@ -245,6 +370,13 @@ class TestPreview:
 
                 def screenshot(self, path, **kw):
                     Image.new("RGB", (8, 8), "#123456").save(path)
+
+                def evaluate(self, js, *a):
+                    if js == design.CHECK:
+                        return list(found)
+                    if js == design.BOX:
+                        return box or {**design.BOXES, "solid": False}
+                    return None
 
                 def __getattr__(self, name):
                     return lambda *a, **kw: None
@@ -267,7 +399,9 @@ class TestPreview:
                 monkeypatch.setitem(sys.modules, name, mod)
             monkeypatch.setattr(sys, "path", list(sys.path))
             monkeypatch.setattr("sciolib.design.digesta_dir", lambda: tmp_path / "digesta")
-            monkeypatch.setattr("sciolib.design.style", lambda c, cfg, where: ({}, []))
+            monkeypatch.setattr(
+                "sciolib.design.style", lambda c, cfg, where: ({"style": style}, [])
+            )
             monkeypatch.setattr("sciolib.design.read_yaml", lambda f: Cuts(html))
             monkeypatch.setattr("sciolib.design.text.prepare", lambda c, d: dd)
 
@@ -357,3 +491,51 @@ class TestPreview:
             ["見本の章の題名"],
             5,
         )
+
+    def test_stops_on_problems_after_saving_sheet(self, target, stage):
+        # arrange
+        slides = [{}]
+        box = {"hole": [0, 0, 10, 10], "cap": [44, 886, 1832, 172], "solid": True}
+        c, _seen = stage(
+            {"sections": [{"topics": [{"slides": slides}]}]}, found=["h1: 字が小さすぎる"], box=box
+        )
+
+        # act
+        with pytest.raises(SystemExit) as e:
+            target(c, "d", {})
+
+        # assert
+        out = c.work / "preview/d.png"
+        assert (str(e.value).splitlines(), out.exists()) == (
+            [
+                f"誤り: 見本に直すところがある({out}):",
+                "- thumb: h1: 字が小さすぎる",
+                "- opening: h1: 字が小さすぎる",
+                "- chapter: h1: 字が小さすぎる",
+                "- スライド 1-1-1: h1: 字が小さすぎる",
+                "- 枠: h1: 字が小さすぎる",
+                (
+                    "- 枠: #hole を動かしている([44, 104, 1344, 756] → [0, 0, 10, 10])。"
+                    "動画や字幕とずれるので、位置と大きさは変えない"
+                ),
+                (
+                    "- 枠: スライドの窓(html、body、#hole)に地の色を塗っている。"
+                    "スライドが隠れるので、透明のままにする"
+                ),
+                "- outro: h1: 字が小さすぎる",
+            ],
+            True,
+        )
+
+    def test_does_not_check_other_styles(self, target, stage):
+        # arrange
+        slides = [{}]
+        c, _seen = stage(
+            {"sections": [{"topics": [{"slides": slides}]}]}, style="cozy", found=["h1: 小さい"]
+        )
+
+        # act
+        actual = target(c, "e", {})
+
+        # assert
+        assert actual.name == "e.png"
