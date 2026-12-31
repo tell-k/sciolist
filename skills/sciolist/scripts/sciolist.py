@@ -27,7 +27,9 @@ import argparse
 import os
 import secrets
 import sys
+from io import TextIOWrapper
 from pathlib import Path
+from typing import cast
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from sciolib import build, design, howto, ingest, intake, pack, page, text
@@ -159,7 +161,9 @@ def cmd_serve(a):
 
 
 def main():
-    sys.stdout.reconfigure(line_buffering=True)  # 裏で動かしても、進みがすぐ見えるように
+    cast(TextIOWrapper, sys.stdout).reconfigure(
+        line_buffering=True
+    )  # 裏で動かしても、進みがすぐ見えるように
     p = argparse.ArgumentParser(usage=__doc__, add_help=False)
     p.add_argument("-h", "--help", action="help")
     sub = p.add_subparsers(dest="cmd", required=True)

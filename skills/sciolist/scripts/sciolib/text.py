@@ -4,6 +4,7 @@ import hashlib
 import json
 import re
 import shutil
+from typing import Any
 
 from . import ingest
 from .common import ASSETS, die, dump, frontmatter, plain
@@ -28,7 +29,7 @@ LAYOUTS = ("flow", "table")
 EXTRA = "原典にはない紹介"
 
 
-def unfold(o, key=None):
+def unfold(o, key=None) -> Any:
     """文章の項目(say など)で、YAML の折り返しが作った全角文字どうしの間の空白を取る"""
     if isinstance(o, dict):
         return {k: unfold(v, k) for k, v in o.items()}

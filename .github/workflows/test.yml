@@ -20,6 +20,14 @@ jobs:
         run: uvx ruff@0.17.8 check .
       - name: format
         run: uvx ruff@0.17.8 format --check .
+      - name: digesta を隣に置く(型の検査で、呼び出し先の定義を読む)
+        run: git clone --depth 1 https://github.com/tell-k/digesta ../digesta
+      - name: 型の検査
+        run: >-
+          uv run --no-project --with pyright==1.1.414
+          --with pyyaml --with pillow --with pdfplumber --with cryptography --with playwright --with numpy
+          --with fonttools --with python-pptx --with markdown-it-py --with pillow-heif --with pykakasi --with faster-whisper
+          pyright
       - name: 単体テスト(カバレッジ 100% 未満なら失敗)
         run: >-
           uv run --no-project

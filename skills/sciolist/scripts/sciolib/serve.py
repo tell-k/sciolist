@@ -10,6 +10,8 @@ import re
 import secrets
 import socket
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import cast
 from urllib.parse import unquote, urlsplit
 
 
@@ -21,7 +23,7 @@ def lan_ip():
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
-    out, prefix = None, ""
+    out, prefix = cast(Path, None), ""  # serve() が入れる
 
     def do_HEAD(self):
         self.do_GET()
@@ -49,7 +51,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Content-Length", "0")
                 return self.end_headers()
             status = 206
-        kind = mimetypes.guess_type(name)[0]
+        kind = cast(str, mimetypes.guess_type(name)[0])  # html / mp4 / pdf だけを配る
         self.send_response(status)
         self.send_header("Content-Type", kind + ("; charset=utf-8" if kind == "text/html" else ""))
         self.send_header("Accept-Ranges", "bytes")

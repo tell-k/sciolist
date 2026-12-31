@@ -476,7 +476,7 @@ def preview(c, name, cfg):
         )
         for i, f in enumerate(shots):
             sheet.paste(
-                Image.open(f).convert("RGB").resize((w, h), Image.LANCZOS),
+                Image.open(f).convert("RGB").resize((w, h), Image.Resampling.LANCZOS),
                 (10 + (i % 3) * (w + 10), cap + (i // 3) * (h + 10)),
             )
             f.unlink()

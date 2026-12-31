@@ -103,7 +103,7 @@ def scenes(c, raw, built, has_video):
     tm = times(c, d) if has_video else {}
     if has_video and (lost := [k for k in narr if k not in tm]):
         print(f"注意: ch{d['n']:02d} の時刻が分からない場面: {', '.join(lost)}")
-    names = sorted(narr, key=tm.get) if all(k in tm for k in narr) else list(narr)
+    names = sorted(narr, key=lambda k: tm[k]) if all(k in tm for k in narr) else list(narr)
     return [{"h": heads.get(k, k), "t": tm.get(k), "s": narr[k]} for k in names]
 
 
