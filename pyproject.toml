@@ -15,5 +15,5 @@ exclude_also = ["if __name__ == .__main__.:"]
 
 [tool.pyright]
 include = ["skills"]
-extraPaths = ["skills/sciolist/scripts"]
+extraPaths = ["skills/sciolist/scripts", "../digesta/skills/digesta/scripts"]
 pythonVersion = "3.12"

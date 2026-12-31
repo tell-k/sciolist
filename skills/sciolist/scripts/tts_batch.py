@@ -31,9 +31,9 @@ from sciolib.common import digesta_dir
 sys.path.insert(0, str(digesta_dir() / "scripts"))
 from types import SimpleNamespace
 
-import asr  # pyright: ignore[reportMissingImports] digesta のフォルダから、実行のときに読む
-from digestlib import common as _common  # pyright: ignore[reportMissingImports] digesta のフォルダから、実行のときに読む
-from digestlib import narration as _narration  # pyright: ignore[reportMissingImports] digesta のフォルダから、実行のときに読む
+import asr
+from digestlib import common as _common
+from digestlib import narration as _narration
 
 # digesta の中で使う関数
 digest = SimpleNamespace(
@@ -65,7 +65,7 @@ def kana(text):
 def words_of(wav):
     global _model
     if _model is None:
-        from faster_whisper import WhisperModel  # pyright: ignore[reportMissingImports] faster-whisper は重いので、検査の環境に入れない
+        from faster_whisper import WhisperModel
 
         _model = WhisperModel("small", device="cpu", compute_type="int8", cpu_threads=6)
     segs, _ = _model.transcribe(
