@@ -6,6 +6,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from typing import NoReturn
 
 import yaml
 
@@ -38,7 +39,7 @@ KIND_LABEL = {
 }
 
 
-def die(msg):
+def die(msg) -> NoReturn:
     sys.exit(f"誤り: {msg}")
 
 

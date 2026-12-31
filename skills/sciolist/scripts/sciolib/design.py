@@ -349,9 +349,9 @@ def preview(c, name, cfg):
     from PIL import Image, ImageDraw, ImageFont
 
     sys.path.insert(0, str(digesta_dir() / "scripts"))
-    from digestlib.browser import browser, new_page
-    from digestlib.common import Ep
-    from digestlib.prepare import sync_lib
+    from digestlib.browser import browser, new_page  # pyright: ignore[reportMissingImports] digesta のフォルダから、実行のときに読む
+    from digestlib.common import Ep  # pyright: ignore[reportMissingImports] digesta のフォルダから、実行のときに読む
+    from digestlib.prepare import sync_lib  # pyright: ignore[reportMissingImports] digesta のフォルダから、実行のときに読む
 
     base = c.work / "preview"
     conf, js = style(c, cfg, base / name / "styles/sciolist")
@@ -476,7 +476,7 @@ def preview(c, name, cfg):
         )
         for i, f in enumerate(shots):
             sheet.paste(
-                Image.open(f).convert("RGB").resize((w, h), Image.LANCZOS),
+                Image.open(f).convert("RGB").resize((w, h), Image.Resampling.LANCZOS),
                 (10 + (i % 3) * (w + 10), cap + (i // 3) * (h + 10)),
             )
             f.unlink()

@@ -28,7 +28,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = unquote(urlsplit(self.path).path)
-        files = {p.name: p for p in self.out.iterdir() if p.suffix in (".html", ".mp4", ".pdf")}
+        files = {p.name: p for p in self.out.iterdir() if p.suffix in (".html", ".mp4", ".pdf")}  # pyright: ignore[reportAttributeAccessIssue] serve() が先に out を入れる
         # 後ろは 0.4.2 までの名前
         name = path[len(self.prefix) :] or (
             "index.html" if "index.html" in files else "視聴と感想.html"
@@ -51,7 +51,7 @@ class Handler(BaseHTTPRequestHandler):
             status = 206
         kind = mimetypes.guess_type(name)[0]
         self.send_response(status)
-        self.send_header("Content-Type", kind + ("; charset=utf-8" if kind == "text/html" else ""))
+        self.send_header("Content-Type", kind + ("; charset=utf-8" if kind == "text/html" else ""))  # pyright: ignore[reportOperatorIssue] 配るのは html / mp4 / pdf だけで、種類は必ず分かる
         self.send_header("Accept-Ranges", "bytes")
         self.send_header("Content-Length", str(end - start + 1))
         self.send_header("Cache-Control", "no-cache")

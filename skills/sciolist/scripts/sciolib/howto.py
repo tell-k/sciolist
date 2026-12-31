@@ -103,7 +103,7 @@ def capture(c, target):
             def shot(name, w, h, **k):
                 g.screenshot(
                     path=str(dst / f"{name}.png"),
-                    **({"clip": {"x": k["x"], "y": k["y"], "width": w, "height": h}} if k else {}),
+                    **({"clip": {"x": k["x"], "y": k["y"], "width": w, "height": h}} if k else {}),  # pyright: ignore[reportArgumentType] 渡すのは clip だけ
                 )
 
             g.wait_for_timeout(1200)

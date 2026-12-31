@@ -358,7 +358,7 @@ def ingest_pdf(c, sid, cfg, dst, path=None):
         pages = sorted((x for part in ex.map(pdf_part, jobs) for x in part), key=lambda x: x[0])
     if scans := [i for i, *_, read in pages if read and "missing" in read]:
         die(
-            f"資料 {sid} に、文字の入っていないページ(スキャン)が {len(scans)} ページある。OCR で本文を作るのに {ocr['missing']}"
+            f"資料 {sid} に、文字の入っていないページ(スキャン)が {len(scans)} ページある。OCR で本文を作るのに {ocr['missing']}"  # pyright: ignore[reportOptionalSubscript] missing があるのは、ocr を渡したときだけ
         )
     lines = [width(clean(x["l"])) for _, items, _, _, _ in pages for x in items if "l" in x]
     long = [w for w in lines if w >= 15]
@@ -677,7 +677,7 @@ def ingest_web(c, sid, cfg, dst, local=None):
     from .common import digesta_dir
 
     sys.path.insert(0, str(digesta_dir() / "scripts"))
-    from digestlib.browser import browser, web_url
+    from digestlib.browser import browser, web_url  # pyright: ignore[reportMissingImports] digesta のフォルダから、実行のときに読む
 
     url = local or web_url(cfg.get("url"))
     p, b, pg = browser(1200, 882, 1.5)

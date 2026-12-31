@@ -159,7 +159,7 @@ def cmd_serve(a):
 
 
 def main():
-    sys.stdout.reconfigure(line_buffering=True)  # 裏で動かしても、進みがすぐ見えるように
+    sys.stdout.reconfigure(line_buffering=True)  # 裏で動かしても、進みがすぐ見えるように  # pyright: ignore[reportAttributeAccessIssue] 標準出力は TextIOWrapper
     p = argparse.ArgumentParser(usage=__doc__, add_help=False)
     p.add_argument("-h", "--help", action="help")
     sub = p.add_subparsers(dest="cmd", required=True)
