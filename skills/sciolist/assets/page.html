@@ -77,6 +77,31 @@
         border-color: var(--line);
         color: var(--fg);
       }
+      /* 前の回・再生と停止・次の回 */
+      header .player {
+        display: inline-flex;
+        gap: 4px;
+      }
+      header .player button {
+        display: inline-flex;
+        padding: 4px 8px;
+      }
+      header .player svg {
+        width: 18px;
+        height: 18px;
+        fill: currentColor;
+      }
+      header .player .to-pause,
+      header .player .on .to-play {
+        display: none;
+      }
+      header .player .on .to-pause {
+        display: inline;
+      }
+      header .player .on {
+        background: var(--accent);
+        color: #fff;
+      }
       header .toc-toggle:hover,
       #toc .toc-close:hover {
         background: var(--bg);
@@ -311,6 +336,22 @@
         font-weight: normal;
         color: var(--accent);
         white-space: nowrap;
+      }
+      section.chapter h2 .watch-toggle {
+        flex: none;
+        font: inherit;
+        font-size: 12px;
+        font-weight: normal;
+        padding: 1px 8px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        background: #fff;
+        color: var(--muted);
+        cursor: pointer;
+      }
+      section.chapter h2 .watch-toggle:hover {
+        border-color: var(--accent);
+        color: var(--accent);
       }
       section.chapter h2 .pdf {
         margin-left: auto;
@@ -693,6 +734,24 @@
         </svg>
       </button>
       <h1>{{TITLE}}</h1>
+      <div class="player">
+        <button type="button" id="playPrev" title="前の回" aria-label="前の回">
+          <svg viewBox="0 0 20 20" aria-hidden="true">
+            <path d="M4 4h2v12H4zM16 4v12l-9-6z" />
+          </svg>
+        </button>
+        <button type="button" id="playToggle">
+          <svg viewBox="0 0 20 20" aria-hidden="true">
+            <path class="to-play" d="M6 4l10 6-10 6z" />
+            <path class="to-pause" d="M5 4h4v12H5zM11 4h4v12h-4z" />
+          </svg>
+        </button>
+        <button type="button" id="playNext" title="次の回" aria-label="次の回">
+          <svg viewBox="0 0 20 20" aria-hidden="true">
+            <path d="M14 4h2v12h-2zM4 4v12l9-6z" />
+          </svg>
+        </button>
+      </div>
       <span class="progress" id="progress" data-part="progress"></span>
       <label data-part="rate"
         >再生速度
@@ -949,6 +1008,40 @@
         }
       };
 
+      // ---- ヘッダーの再生ボタン ----
+      const playToggle = document.getElementById("playToggle");
+      let current = -1; // 最後に再生した章の番号
+      const playingNow = () => sections.find((s) => !s.video.paused);
+      const updatePlayer = () => {
+        const on = !!playingNow();
+        playToggle.classList.toggle("on", on);
+        playToggle.title = on ? "止める" : "再生";
+        playToggle.setAttribute("aria-label", playToggle.title);
+      };
+      const playAt = (i) => {
+        sections[i].sec.scrollIntoView({ behavior: "smooth", block: "start" });
+        sections[i].video.play();
+      };
+      // 止めた続きがあればその章、なければ見終わっていない最初の章(全部見終わっていれば最初の章)
+      const resumeAt = () => {
+        if (current >= 0 && !sections[current].video.ended) return current;
+        const i = CH.findIndex((c) => c.file && !state[c.id]?.watched);
+        return i >= 0 ? i : CH.findIndex((c) => c.file);
+      };
+      // 動画がない章は飛ばして、前(-1)か次(+1)の回を再生する
+      const step = (d) => {
+        for (let i = resumeAt() + d; CH[i]; i += d) if (CH[i].file) return playAt(i);
+      };
+      playToggle.addEventListener("click", () => {
+        const now = playingNow();
+        if (now) return now.video.pause();
+        const i = resumeAt();
+        if (i >= 0) playAt(i);
+      });
+      document.getElementById("playPrev").addEventListener("click", () => step(-1));
+      document.getElementById("playNext").addEventListener("click", () => step(1));
+      updatePlayer();
+
       const PART = {
         summary: `<p class="summary"></p>`,
         video: `<video controls preload="metadata"></video>`,
@@ -975,6 +1068,18 @@
             .join("");
         sec.querySelector("h2 .title").textContent = ch.title;
         for (const s of ch.source) sec.querySelector("h2").append(pdfLink(s.link, s.label));
+        // 見たことにする、または見ていないことに戻す(動画がない章には出さない)
+        const watchToggle = button("", () => {
+          const e = entry(file);
+          e.watched = !e.watched;
+          if (!e.watched) e.started = false;
+          save();
+          renderStatus();
+          updateProgress();
+        });
+        watchToggle.className = "watch-toggle";
+        watchToggle.hidden = !ch.file;
+        sec.querySelector("h2 .status").after(watchToggle);
         const summary = sec.querySelector(".summary");
         if (summary) summary.textContent = ch.summary;
         const video = sec.querySelector("video");
@@ -1026,12 +1131,14 @@
             mark.textContent = MARK[st];
           }
           sec.querySelector("h2 .status").textContent = playing ? "▶ 再生中" : LABEL[st];
+          watchToggle.textContent = st === "watched" ? "未視聴に戻す" : "視聴済みにする";
         };
         let playing = false;
         const setPlaying = (on) => {
           playing = on;
           for (const el of [sec, li]) el.classList.toggle("playing", on);
           renderStatus();
+          updatePlayer();
         };
 
         const e = state[file];
@@ -1072,6 +1179,7 @@
           sections.forEach((s) => {
             if (s.video !== video) s.video.pause();
           });
+          current = i;
           setPlaying(true);
         });
         video.addEventListener("pause", () => setPlaying(false));
